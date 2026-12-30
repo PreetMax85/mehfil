@@ -30,6 +30,7 @@ BLOCKED_EXTENSIONS = frozenset(
     {
         ".exe", ".dll", ".bat", ".cmd", ".sh", ".ps1", ".js", ".mjs",
         ".php", ".py", ".rb", ".pl", ".jar", ".msi", ".apk", ".so", ".elf",
+        ".svg", ".svgz", ".html", ".htm", ".xhtml",
     }
 )
 
@@ -106,6 +107,9 @@ def validate_media_mime_and_ext(mime_type: str | None, filename: str) -> str:
         "application/javascript",
         "text/javascript",
         "text/x-python",
+        "image/svg+xml",
+        "text/html",
+        "application/xhtml+xml",
     ):
         raise UnsupportedMediaTypeError(f"Unsupported MIME type: {base_mime!r}")
 

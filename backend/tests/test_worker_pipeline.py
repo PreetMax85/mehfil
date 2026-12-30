@@ -55,7 +55,9 @@ async def test_worker_processes_url_watch_and_permanent_failure(
     assert len(item["media"]) >= 1
 
     # 2. Watch file ingest
-    watch_file = tmp_path / "drop.png"
+    inbox_dir = tmp_path / "inbox"
+    inbox_dir.mkdir(parents=True, exist_ok=True)
+    watch_file = inbox_dir / "drop.png"
     watch_file.write_bytes(_make_seeded_png(7, size=64))
     async with db_pool.connection() as conn:
         job_wf, _ = await enqueue_job(

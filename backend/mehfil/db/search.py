@@ -6,7 +6,7 @@ Combines three PostgreSQL 17 retrieval signals in a single SQL statement:
   3. Custom IMMUTABLE normalize_hinglish() + pg_trgm GIN word_similarity (%> / <%)
 
 No materialized ``filtered_items`` or cross-joined ``params`` CTEs are used so PostgreSQL 17
-directly plans ``idx_items_embedding_hnsw``, ``idx_items_search_tsv``, and ``idx_items_hinglish_trgm``.
+directly plans ``idx_items_embedding_hnsw``, ``idx_items_search_tsv``, and ``idx_items_normalized_hinglish_trgm``.
 """
 
 from __future__ import annotations
@@ -254,7 +254,7 @@ async def hybrid_search(
     w_semantic: float = 1.4,
     w_fts: float = 1.2,
     w_trgm: float = 1.0,
-    candidate_limit: int = 100,
+    candidate_limit: int = 80,
     word_similarity_threshold: float = 0.30,
     hnsw_ef_search: int = 80,
 ) -> SearchResponse:
@@ -503,7 +503,7 @@ async def explain_hybrid_search(
     w_semantic: float = 1.4,
     w_fts: float = 1.2,
     w_trgm: float = 1.0,
-    candidate_limit: int = 100,
+    candidate_limit: int = 80,
     word_similarity_threshold: float = 0.30,
     hnsw_ef_search: int = 80,
     disable_seqscan: bool = False,

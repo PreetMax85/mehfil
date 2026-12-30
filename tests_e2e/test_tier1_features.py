@@ -163,9 +163,9 @@ def test_sql_migrations_schema_extensions_and_indexes(
     assert any(
         "using gin" in idef
         and "gin_trgm_ops" in idef
-        and "normalize_hinglish" in idef
+        and ("normalize_hinglish" in idef or "normalized_hinglish" in idef)
         for _, _, idef in all_defs
-    ), f"Missing GIN gin_trgm_ops index referencing normalize_hinglish: {idx_rows}"
+    ), f"Missing GIN gin_trgm_ops index referencing normalize_hinglish/normalized_hinglish: {idx_rows}"
 
     assert any(
         "create unique index" in idef and "sha256" in idef

@@ -19,6 +19,7 @@ from mehfil.api import (
     routes_jobs,
     routes_media,
     routes_search,
+    routes_trending,
 )
 from mehfil.config import Settings, get_settings, reset_settings_cache
 from mehfil.db.pool import open_pool_with_migrations
@@ -75,8 +76,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
-        allow_credentials=True,
-        allow_methods=["*"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
         expose_headers=["Content-Range", "Accept-Ranges", "ETag", "Content-Length"],
     )
@@ -96,6 +97,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(routes_jobs.router, prefix=api_prefix)
     app.include_router(routes_media.router, prefix=api_prefix)
     app.include_router(routes_collections.router, prefix=api_prefix)
+    app.include_router(routes_trending.router, prefix=api_prefix)
 
     return app
 

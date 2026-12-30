@@ -21,6 +21,7 @@ from mehfil.db.repositories import (
 )
 from mehfil.ingestion.export_importers import import_export_entries, parse_export_payload
 from mehfil.ingestion.media_processor import compute_image_phash_bits, compute_sha256, probe_media_bytes
+from mehfil.ingestion.trending import refresh_trending_drops
 from mehfil.ingestion.watch_inbox import scan_watch_inbox
 from mehfil.storage.factory import create_blob_storage
 from mehfil.worker.runner import WorkerRunner
@@ -208,6 +209,21 @@ async def _cmd_watch_scan(args: argparse.Namespace) -> int:
     return 0
 
 
+async def _cmd_trending_refresh(args: argparse.Namespace) -> int:
+    settings = get_settings()
+    pool, _ = await open_pool_with_migrations(args.dsn or settings.database_url, min_size=1, max_size=2)
+    try:
+        async with pool.connection() as conn:
+            res = await refresh_trending_drops(conn, settings)
+    finally:
+        await pool.close()
+    print(
+        f"Trending refresh: fetched={res['fetched']}, added={res['added']}, "
+        f"skipped={res['skipped']}, pending={res['pending_count']}"
+    )
+    return 0
+
+
 async def _cmd_run_worker(args: argparse.Namespace) -> int:
     settings = get_settings()
     runner = WorkerRunner(settings=settings, concurrency=args.concurrency)
@@ -237,6 +253,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_watch = sub.add_parser("watch-scan", help="Run a single watch_inbox scan")
     p_watch.add_argument("--dsn", default=None)
 
+    p_trend = sub.add_parser("trending-refresh", help="Refresh Weekly Trending Drop staging inbox")
+    p_trend.add_argument("--dsn", default=None)
+
     return parser
 
 
@@ -253,6 +272,7 @@ def main(argv: list[str] | None = None) -> int:
         "import-export": _cmd_import_export,
         "run-worker": _cmd_run_worker,
         "watch-scan": _cmd_watch_scan,
+        "trending-refresh": _cmd_trending_refresh,
     }
     return int(asyncio.run(dispatch[args.command](args)))
 

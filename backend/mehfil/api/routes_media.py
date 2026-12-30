@@ -72,6 +72,8 @@ async def stream_media(request: Request, media_id: UUID) -> Response:
         "Accept-Ranges": "bytes",
         "ETag": etag,
         "Cache-Control": _CACHE_CONTROL,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'",
     }
 
     if_none_match = request.headers.get("if-none-match")

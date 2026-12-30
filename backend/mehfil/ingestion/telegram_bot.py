@@ -35,8 +35,12 @@ class TelegramBotAdapter:
     async def _handle_message(self, message: dict[str, Any]) -> None:
         sender = message.get("from") or {}
         sender_id = sender.get("id")
-        if self.allowed_ids and sender_id not in self.allowed_ids:
-            logger.info("Ignoring Telegram message from unauthorized user_id=%s", sender_id)
+        if not self.allowed_ids or sender_id not in self.allowed_ids:
+            logger.warning(
+                "Ignoring Telegram message (fail-closed allowlist; sender_id=%s, configured_ids=%d)",
+                sender_id,
+                len(self.allowed_ids),
+            )
             return
 
         text = str(message.get("text") or message.get("caption") or "").strip()
