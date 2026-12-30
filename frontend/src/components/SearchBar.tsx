@@ -85,7 +85,7 @@ export function SearchBar({
         <div
           role="group"
           aria-label="Media category filters"
-          className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5"
+          className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]"
         >
           {FILTER_CHIPS.map((chip) => {
             const isActive = activeChip === chip.key;

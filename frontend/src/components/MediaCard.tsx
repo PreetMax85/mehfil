@@ -365,11 +365,13 @@ export function MediaCard({
         )}
       </div>
 
-      {/* Compact Metadata (1-line title + max 2 mood chips) */}
-      <div className="flex items-center justify-between gap-2 px-3 pt-2.5">
-        <h3 className="min-w-0 truncate text-sm font-semibold text-[#F4EFE6]">{item.title}</h3>
+      {/* Compact Metadata (full-width title + max 2 mood chips) */}
+      <div className="flex flex-col gap-1.5 px-3 pt-2.5">
+        <h3 className="min-w-0 line-clamp-2 text-sm font-semibold leading-snug text-[#F4EFE6]">
+          {item.title}
+        </h3>
         {visibleMoodTags.length > 0 && (
-          <div className="flex shrink-0 items-center gap-1" data-testid="card-mood-tags">
+          <div className="flex flex-wrap items-center gap-1" data-testid="card-mood-tags">
             {visibleMoodTags.map((tag) => (
               <span
                 key={tag}

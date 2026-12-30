@@ -68,9 +68,11 @@ async def retry_job_route(request: Request, job_id: UUID) -> JobActionResponse:
             raise HTTPException(status_code=404, detail="Job not found")
         updated = await retry_job(conn, job_id)
         if updated is None:
+            current = await get_job(conn, job_id)
+            actual_status = current["status"] if current is not None else existing["status"]
             raise HTTPException(
                 status_code=409,
-                detail=f"Job in status '{existing['status']}' cannot be retried",
+                detail=f"Job in status '{actual_status}' cannot be retried",
             )
     return JobActionResponse(job_id=job_id, status=str(updated["status"]))
 
@@ -84,8 +86,10 @@ async def cancel_job_route(request: Request, job_id: UUID) -> JobActionResponse:
             raise HTTPException(status_code=404, detail="Job not found")
         updated = await cancel_job(conn, job_id)
         if updated is None:
+            current = await get_job(conn, job_id)
+            actual_status = current["status"] if current is not None else existing["status"]
             raise HTTPException(
                 status_code=409,
-                detail=f"Job in status '{existing['status']}' cannot be cancelled",
+                detail=f"Job in status '{actual_status}' cannot be cancelled",
             )
     return JobActionResponse(job_id=job_id, status=str(updated["status"]))

@@ -155,11 +155,11 @@ def _build_hybrid_rrf_sql(*, has_embedding: bool) -> str:
           i.created_at,
           word_similarity(
             normalize_hinglish(%(query)s::text),
-            normalize_hinglish(i.hinglish_search_text)
+            i.normalized_hinglish
           )::double precision AS trgm_score
         FROM items i
         WHERE length(normalize_hinglish(%(query)s::text)) >= 2
-          AND normalize_hinglish(i.hinglish_search_text) %%> normalize_hinglish(%(query)s::text)
+          AND i.normalized_hinglish %%> normalize_hinglish(%(query)s::text)
           AND {_INLINE_FILTERS_SQL}
         ORDER BY trgm_score DESC, i.created_at DESC, i.id ASC
         LIMIT %(candidate_limit)s

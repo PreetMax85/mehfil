@@ -421,3 +421,45 @@ Files:
    ```bash
    python -m mehfil.db.migrate --dsn postgresql://mehfil:mehfil@127.0.0.1:5432/mehfil
    ```
+
+---
+
+## 11. PG17 Scale, HNSW Recall & Queue Concurrency Benchmarks (`1k → 10k` Rows)
+
+Executed via [`backend/benchmarks/run_scale_benchmark.py`](../backend/benchmarks/run_scale_benchmark.py) against real **PostgreSQL 17.12 (`pgvector/pgvector:pg17`)** with **`enable_seqscan = on`** (organic planner decisions).
+
+### Real-World Bottleneck Caught & Fixed at 10,000 Rows (`006_normalized_hinglish_stored.sql`)
+On the initial 10k-row run, Hybrid RRF latency scaled linearly to **`2,427.38 ms`** because `trgm_hits` spent **`1,576 ms`** re-executing 16 nested `regexp_replace()` calls inside `normalize_hinglish(hinglish_search_text)` during **Bitmap Heap Scan Recheck** and `word_similarity()` scoring on 4,126 candidate rows.
+
+Adding [`backend/migrations/006_normalized_hinglish_stored.sql`](../backend/migrations/006_normalized_hinglish_stored.sql) pre-computes `normalized_hinglish TEXT GENERATED ALWAYS AS (normalize_hinglish(hinglish_search_text)) STORED` with a dedicated GIN index `idx_items_normalized_hinglish_trgm`, yielding a **3.8×–5.1× end-to-end speedup** across 1k → 10k rows:
+
+| Scale (Items) | Before `006` SQL p50 (p95) | After `006` SQL p50 (p95) | Speedup | pHash `bit_count` p50 | Organic Indexes (`enable_seqscan=on`) |
+|---:|---:|---:|---:|---:|---|
+| `1,000` | `269.39 ms` (`321.55 ms`) | **`70.24 ms`** (`78.75 ms`) | **3.8×** | `1.19 ms` | `items_pkey`, `idx_item_media_item_role`, `item_transcripts_item_id_key` |
+| `5,000` | `1,267.90 ms` (`1,623.11 ms`) | **`283.06 ms`** (`320.97 ms`) | **4.5×** | `2.49 ms` | `items_pkey`, `item_transcripts_item_id_key` |
+| `10,000` | `2,427.38 ms` (`2,924.14 ms`) | **`471.38 ms`** (`563.20 ms`) | **5.1×** | `4.98 ms` | **`idx_items_embedding_hnsw`**, **`idx_items_search_tsv`**, `items_pkey`, `idx_item_media_item_role` |
+
+> **Key takeaway**: 64-bit pHash XOR popcount (`bit_count(primary_phash # target)`) runs in **`4.98 ms`** at 10,000 items with zero extra indexing complexity, and PG17 organically flips to `idx_items_embedding_hnsw` + `idx_items_search_tsv` by 10,000 rows.
+
+### HNSW `ef_search` Recall@10 vs Latency Tradeoff (10,000 Rows, `strict_order`)
+
+| `hnsw.ef_search` | Recall@10 (Unfiltered) | Recall@10 (Filtered `shayari`) | p50 Latency | p95 Latency |
+|---:|---:|---:|---:|---:|
+| `20` | `0.76` | `0.76` | `176.46 ms` | `289.43 ms` |
+| `40` | `0.84` | `0.78` | `165.15 ms` | `188.80 ms` |
+| **`80` (default)** | **`0.90`** | **`0.92`** | **`158.45 ms`** | **`163.55 ms`** |
+| `160` | `0.92` | `0.92` | `172.88 ms` | `194.51 ms` |
+
+`hnsw.ef_search = 80` hits the exact elbow: **90% unfiltered / 92% filtered recall** with the lowest tail latency (`163.55 ms` p95).
+
+### Zero-Redis Queue Concurrency Stress (200 Mixed Jobs, 4 Workers)
+
+| Metric | Measured Result |
+|---|---:|
+| Total Jobs (150 `local` + 50 across 5 external domains) | `200` |
+| Concurrent Workers (`SKIP LOCKED` + `FOR UPDATE OF j, dt`) | `4` |
+| Total Elapsed / Throughput | `1.113 s` (**`179.8 jobs/sec`**) |
+| Double-Claims | **`0`** |
+| Same-External-Domain Serialization Races | **`0`** |
+| `LISTEN/NOTIFY` Wakeup Latency (p50 / p95 / p99) | **`5.05 ms`** / `6.75 ms` / `8.93 ms` |
+

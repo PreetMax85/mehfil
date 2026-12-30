@@ -55,7 +55,7 @@ export function PocketDeckView({ onToggleFavorite, onOpenSimilar }: PocketDeckVi
         onChange={setQuery}
         activeChip={chip}
         onChipChange={setChip}
-        placeholder='Search offline Pocket Deck ("pyaar", "shyaari", "rain")...'
+        placeholder='Search offline ("pyaar", "rain")...'
       />
 
       <div className="mx-auto max-w-5xl space-y-4 px-3 sm:px-4">
@@ -82,7 +82,7 @@ export function PocketDeckView({ onToggleFavorite, onOpenSimilar }: PocketDeckVi
                 type="button"
                 disabled={!isOnline || isSyncing}
                 onClick={() => void syncAllFavoritesOffline()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#F59E0B] px-3.5 text-xs font-semibold text-[#0E0D0C] transition-colors hover:bg-[#D97706] disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#F59E0B] px-3.5 text-xs font-semibold text-[#0E0D0C] transition-colors hover:bg-[#D97706] disabled:bg-[#2A2622] disabled:text-[#8E8579]"
               >
                 {isSyncing ? (
                   <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -96,7 +96,7 @@ export function PocketDeckView({ onToggleFavorite, onOpenSimilar }: PocketDeckVi
                 type="button"
                 disabled={pocketItems.length === 0}
                 onClick={() => void clearOfflineCache()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#2A2622] bg-[#211E1B] px-3 text-xs font-semibold text-[#A8A095] hover:text-[#F87171] disabled:opacity-40"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#2A2622] bg-[#211E1B] px-3 text-xs font-semibold text-[#A8A095] hover:text-[#F87171] disabled:border-[#24211E] disabled:text-[#787066]"
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                 <span>Clear Cache</span>

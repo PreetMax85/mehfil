@@ -966,25 +966,38 @@ def _run_migrations(db_url: str, base_env: dict[str, str]) -> None:
 def _truncate_user_tables(db_url: str) -> None:
     _assert_safe_test_db(db_url)
     psycopg = _import_psycopg()
-    with psycopg.connect(db_url, autocommit=True) as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT current_database()")
-            row = cur.fetchone()
-            actual_db = str(row[0]) if row else ""
-            _assert_safe_test_db_name(actual_db, context="SELECT current_database()")
-            cur.execute(
-                """
-                SELECT tablename
-                FROM pg_tables
-                WHERE schemaname = 'public'
-                  AND tablename <> 'schema_migrations'
-                ORDER BY tablename
-                """
-            )
-            tables = [row[0] for row in cur.fetchall()]
-            if tables:
-                quoted = ", ".join(f'"{t}"' for t in tables)
-                cur.execute(f"TRUNCATE TABLE {quoted} RESTART IDENTITY CASCADE")
+    last_exc: Exception | None = None
+    for attempt in range(5):
+        try:
+            with psycopg.connect(db_url, autocommit=True) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT current_database()")
+                    row = cur.fetchone()
+                    actual_db = str(row[0]) if row else ""
+                    _assert_safe_test_db_name(actual_db, context="SELECT current_database()")
+                    cur.execute(
+                        """
+                        SELECT tablename
+                        FROM pg_tables
+                        WHERE schemaname = 'public'
+                          AND tablename <> 'schema_migrations'
+                        ORDER BY tablename
+                        """
+                    )
+                    tables = [row[0] for row in cur.fetchall()]
+                    if tables:
+                        quoted = ", ".join(f'"{t}"' for t in tables)
+                        cur.execute(f"TRUNCATE TABLE {quoted} RESTART IDENTITY CASCADE")
+            return
+        except Exception as exc:
+            sqlstate = getattr(exc, "sqlstate", None)
+            if sqlstate in ("40P01", "55P03") and attempt < 4:
+                last_exc = exc
+                time.sleep(0.15 * (attempt + 1))
+                continue
+            raise
+    if last_exc is not None:
+        raise last_exc
 
 
 # ---------------------------------------------------------------------------
@@ -1487,8 +1500,22 @@ def validators() -> type[ContractValidators]:
 
 @pytest.fixture(scope="session")
 def e2e_dirs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
-    media_root = tmp_path_factory.mktemp("mehfil_media_root")
-    watch_inbox_dir = tmp_path_factory.mktemp("mehfil_watch_inbox")
+    is_live = bool(os.environ.get("E2E_BASE_URL"))
+    media_env = os.environ.get("MEDIA_ROOT") or os.environ.get("LOCAL_STORAGE_DIR")
+    inbox_env = os.environ.get("WATCH_INBOX_DIR")
+
+    if is_live and media_env:
+        media_root = Path(media_env).resolve()
+        media_root.mkdir(parents=True, exist_ok=True)
+    else:
+        media_root = tmp_path_factory.mktemp("mehfil_media_root")
+
+    if is_live and inbox_env:
+        watch_inbox_dir = Path(inbox_env).resolve()
+        watch_inbox_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        watch_inbox_dir = tmp_path_factory.mktemp("mehfil_watch_inbox")
+
     return {"media_root": media_root, "watch_inbox_dir": watch_inbox_dir}
 
 

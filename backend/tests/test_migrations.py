@@ -30,6 +30,7 @@ async def test_migrations_applied_and_recorded(
         "003_core_tables.sql",
         "004_search_indexes_and_triggers.sql",
         "005_ingest_queue.sql",
+        "006_normalized_hinglish_stored.sql",
     ]
     for r in rows:
         assert len(r["checksum"]) == 64
@@ -39,8 +40,8 @@ async def test_migrations_applied_and_recorded(
 async def test_migrations_idempotent(test_dsn: str) -> None:
     summary = await apply_migrations(test_dsn)
     assert summary.applied == []
-    assert len(summary.skipped) == 5
-    assert summary.total_in_dir == 5
+    assert len(summary.skipped) == 6
+    assert summary.total_in_dir == 6
 
 
 async def test_migration_checksum_drift_raises(test_dsn: str, tmp_path: Path) -> None:

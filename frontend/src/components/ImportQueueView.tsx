@@ -283,14 +283,14 @@ export function ImportQueueView() {
                 required
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="Paste Instagram Reel, Reddit, YouTube, or image URL..."
+                placeholder="Paste Reel, Reddit, YouTube, or image URL..."
                 aria-label="Media URL"
                 className="min-h-[48px] flex-1 rounded-xl border border-[#2A2622] bg-[#141210] px-3.5 text-sm text-[#F4EFE6] placeholder:text-[#A8A095] focus:border-[#F59E0B] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={captureSubmitting || !isOnline}
-                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-5 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:opacity-50"
+                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-5 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:bg-[#2A2622] disabled:text-[#8E8579]"
               >
                 {captureSubmitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -315,7 +315,7 @@ export function ImportQueueView() {
               <button
                 type="submit"
                 disabled={!uploadFile || captureSubmitting || !isOnline}
-                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-5 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:opacity-50"
+                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-5 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:bg-[#2A2622] disabled:text-[#8E8579]"
               >
                 <FileUp className="h-4 w-4" aria-hidden="true" />
                 <span>Upload</span>
@@ -345,7 +345,7 @@ export function ImportQueueView() {
               <button
                 type="submit"
                 disabled={captureSubmitting || !isOnline}
-                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-5 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:opacity-50"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-5 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:bg-[#2A2622] disabled:text-[#8E8579] sm:w-auto"
               >
                 <Quote className="h-4 w-4" aria-hidden="true" />
                 <span>Save Shayari</span>
@@ -461,7 +461,7 @@ export function ImportQueueView() {
               <button
                 type="submit"
                 disabled={!exportFile || importingExport || !isOnline}
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-4 text-xs font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:opacity-50"
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-4 text-xs font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:bg-[#2A2622] disabled:text-[#8E8579]"
               >
                 {importingExport ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -513,7 +513,7 @@ export function ImportQueueView() {
         <div
           role="group"
           aria-label="Queue status filters"
-          className="no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-1"
+          className="no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-1 pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]"
         >
           {QUEUE_FILTERS.map((f) => {
             const count =

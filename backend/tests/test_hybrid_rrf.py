@@ -362,7 +362,7 @@ async def test_explain_hybrid_search_uses_hnsw_fts_trgm_indexes(
     plan_text = "\n".join(plan_lines)
     assert "idx_items_embedding_hnsw" in plan_text, plan_text
     assert "idx_items_search_tsv" in plan_text, plan_text
-    assert "idx_items_hinglish_trgm" in plan_text, plan_text
+    assert "idx_items_normalized_hinglish_trgm" in plan_text, plan_text
 
 
 async def test_item_card_hydration_pocket_deck_stats_and_crud(
