@@ -493,3 +493,51 @@ async def test_item_card_hydration_pocket_deck_stats_and_crud(
     }
     assert await get_item_by_id(db_conn, item_id) is None
     assert await delete_item(db_conn, item_id) is None
+
+
+async def test_hybrid_search_sort_most_shared_and_random(
+    db_conn: AsyncConnection[dict[str, Any]],
+) -> None:
+    low, _ = await create_item(
+        db_conn,
+        title="Rarely Shared Shayari",
+        media_category="shayari",
+        source_channel="seed",
+    )
+    high, _ = await create_item(
+        db_conn,
+        title="Most Shared Meme",
+        media_category="meme",
+        source_channel="seed",
+    )
+    mid, _ = await create_item(
+        db_conn,
+        title="Mid Shared Shayari",
+        media_category="shayari",
+        source_channel="seed",
+    )
+    await db_conn.execute(
+        "UPDATE items SET share_count = 1 WHERE id = %s", (low["id"],)
+    )
+    await db_conn.execute(
+        "UPDATE items SET share_count = 12 WHERE id = %s", (high["id"],)
+    )
+    await db_conn.execute(
+        "UPDATE items SET share_count = 5 WHERE id = %s", (mid["id"],)
+    )
+    await db_conn.commit()
+
+    most_shared = await hybrid_search(db_conn, sort="most_shared")
+    assert [r.item["id"] for r in most_shared.results] == [
+        high["id"],
+        mid["id"],
+        low["id"],
+    ]
+
+    random_shayari = await hybrid_search(
+        db_conn, categories=["shayari"], sort="random"
+    )
+    assert random_shayari.total == 2
+    assert {r.item["id"] for r in random_shayari.results} == {low["id"], mid["id"]}
+    assert all(r.item["media_category"] == "shayari" for r in random_shayari.results)
+

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Archive,
   CheckCircle2,
+  ClipboardPaste,
   Clock,
   FileUp,
   FolderSync,
@@ -116,6 +117,39 @@ export function ImportQueueView() {
     }, 3000);
     return () => clearInterval(id);
   }, [isOnline, activeCount, loadJobs]);
+
+  const handlePasteClipboard = async () => {
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.readText) {
+      showToast('Clipboard access unavailable — long-press to paste', 'info');
+      return;
+    }
+    try {
+      const raw = await navigator.clipboard.readText();
+      const trimmed = raw.trim();
+      if (!trimmed) {
+        showToast('Clipboard is empty', 'info');
+        return;
+      }
+
+      if (captureMode === 'url') {
+        const urlMatch = trimmed.match(/https?:\/\/\S+/i);
+        if (urlMatch) {
+          const cleanedUrl = urlMatch[0].replace(/[),.;!?]+$/, '');
+          setUrlInput(cleanedUrl);
+          showToast('Pasted URL — ready to queue', 'success');
+        } else {
+          setCaptureMode('shayari');
+          setShayariText(trimmed);
+          showToast('Switched to Shayari & pasted', 'info');
+        }
+      } else if (captureMode === 'shayari') {
+        setShayariText(trimmed);
+        showToast('Pasted shayari from clipboard', 'success');
+      }
+    } catch {
+      showToast('Clipboard access unavailable — long-press to paste', 'info');
+    }
+  };
 
   const handleQueueUrl = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -235,19 +269,19 @@ export function ImportQueueView() {
       {/* Card 1: Quick Capture (Zero Mandatory Tagging) */}
       <section
         aria-label="Quick Capture"
-        className="rounded-2xl border border-[#2A2622] bg-[#181614] p-4"
+        className="rounded-2xl border border-[#292520] bg-[#161412] p-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-[#F4EFE6]">Quick Capture</h2>
-            <p className="text-xs text-[#A8A095]">
+            <h2 className="text-base font-bold text-[#F2ECE1]">Quick Capture</h2>
+            <p className="text-xs text-[#A69D90]">
               Zero mandatory tagging — Gemini enriches mood, script, and embeddings automatically.
             </p>
           </div>
           <div
             role="tablist"
             aria-label="Capture type"
-            className="inline-flex rounded-full border border-[#2A2622] bg-[#0E0D0C] p-1"
+            className="inline-flex rounded-full border border-[#292520] bg-[#0E0D0C] p-1"
           >
             {(
               [
@@ -264,8 +298,8 @@ export function ImportQueueView() {
                 onClick={() => setCaptureMode(id)}
                 className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
                   captureMode === id
-                    ? 'bg-[#F59E0B] text-[#0E0D0C]'
-                    : 'text-[#A8A095] hover:text-[#F4EFE6]'
+                    ? 'bg-[#E5A952] text-[#0E0D0C]'
+                    : 'text-[#A69D90] hover:text-[#F2ECE1]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -285,20 +319,31 @@ export function ImportQueueView() {
                 onChange={(e) => setUrlInput(e.target.value)}
                 placeholder="Paste Reel, Reddit, YouTube, or image URL..."
                 aria-label="Media URL"
-                className="min-h-[48px] flex-1 rounded-xl border border-[#2A2622] bg-[#141210] px-3.5 text-sm text-[#F4EFE6] placeholder:text-[#A8A095] focus:border-[#F59E0B] focus:outline-none"
+                className="min-h-[48px] flex-1 rounded-xl border border-[#292520] bg-[#12100E] px-3.5 text-sm text-[#F2ECE1] placeholder:text-[#A69D90] focus:border-[#E5A952]/75 focus:outline-none"
               />
-              <button
-                type="submit"
-                disabled={captureSubmitting || !isOnline}
-                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-5 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:bg-[#2A2622] disabled:text-[#8E8579]"
-              >
-                {captureSubmitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Link2 className="h-4 w-4" aria-hidden="true" />
-                )}
-                <span>Queue URL</span>
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handlePasteClipboard()}
+                  aria-label="Paste from clipboard"
+                  className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#292520] bg-[#1F1C18] px-3.5 text-xs font-semibold text-[#F2ECE1] transition-all hover:border-[#E5A952]/45 active:scale-[0.97]"
+                >
+                  <ClipboardPaste className="h-4 w-4 text-[#E5A952]" aria-hidden="true" />
+                  <span>Paste</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={captureSubmitting || !isOnline}
+                  className="inline-flex min-h-[48px] flex-1 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E5A952] px-5 text-sm font-semibold text-[#0E0D0C] transition-all hover:bg-[#D4943A] active:scale-[0.98] disabled:bg-[#292520] disabled:text-[#8E8579] sm:flex-none"
+                >
+                  {captureSubmitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Link2 className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>Queue URL</span>
+                </button>
+              </div>
             </form>
           )}
 
@@ -310,12 +355,12 @@ export function ImportQueueView() {
                 accept="image/*,video/*,audio/*"
                 aria-label="Upload media file"
                 onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
-                className="min-h-[48px] flex-1 rounded-xl border border-dashed border-[#2A2622] bg-[#141210] px-3 py-2.5 text-xs text-[#F4EFE6] file:mr-3 file:rounded-lg file:border-0 file:bg-[#211E1B] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#F59E0B]"
+                className="min-h-[48px] flex-1 rounded-xl border border-dashed border-[#292520] bg-[#12100E] px-3 py-2.5 text-xs text-[#F2ECE1] file:mr-3 file:rounded-lg file:border-0 file:bg-[#1F1C18] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#E5A952]"
               />
               <button
                 type="submit"
                 disabled={!uploadFile || captureSubmitting || !isOnline}
-                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-5 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:bg-[#2A2622] disabled:text-[#8E8579]"
+                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E5A952] px-5 text-sm font-semibold text-[#0E0D0C] transition-all hover:bg-[#D4943A] active:scale-[0.98] disabled:bg-[#292520] disabled:text-[#8E8579]"
               >
                 <FileUp className="h-4 w-4" aria-hidden="true" />
                 <span>Upload</span>
@@ -331,7 +376,7 @@ export function ImportQueueView() {
                 onChange={(e) => setShayariTitle(e.target.value)}
                 placeholder="Optional title (auto-generated if left blank)"
                 aria-label="Optional shayari title"
-                className="min-h-[44px] w-full rounded-xl border border-[#2A2622] bg-[#141210] px-3.5 text-sm text-[#F4EFE6] placeholder:text-[#A8A095] focus:border-[#F59E0B] focus:outline-none"
+                className="min-h-[44px] w-full rounded-xl border border-[#292520] bg-[#12100E] px-3.5 text-sm text-[#F2ECE1] placeholder:text-[#A69D90] focus:border-[#E5A952]/75 focus:outline-none"
               />
               <textarea
                 required
@@ -340,16 +385,27 @@ export function ImportQueueView() {
                 onChange={(e) => setShayariText(e.target.value)}
                 placeholder="Paste Hindi (Devanagari), Urdu (Nastaliq), or Hinglish shayari..."
                 aria-label="Shayari text"
-                className="w-full rounded-xl border border-[#2A2622] bg-[#141210] p-3 text-sm text-[#F4EFE6] placeholder:text-[#A8A095] focus:border-[#F59E0B] focus:outline-none"
+                className="w-full rounded-xl border border-[#292520] bg-[#12100E] p-3 text-sm text-[#F2ECE1] placeholder:text-[#A69D90] focus:border-[#E5A952]/75 focus:outline-none"
               />
-              <button
-                type="submit"
-                disabled={captureSubmitting || !isOnline}
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-5 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:bg-[#2A2622] disabled:text-[#8E8579] sm:w-auto"
-              >
-                <Quote className="h-4 w-4" aria-hidden="true" />
-                <span>Save Shayari</span>
-              </button>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => void handlePasteClipboard()}
+                  aria-label="Paste from clipboard"
+                  className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#292520] bg-[#1F1C18] px-4 text-xs font-semibold text-[#F2ECE1] transition-all hover:border-[#E5A952]/45 active:scale-[0.97]"
+                >
+                  <ClipboardPaste className="h-4 w-4 text-[#E5A952]" aria-hidden="true" />
+                  <span>Paste</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={captureSubmitting || !isOnline}
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#E5A952] px-5 text-sm font-semibold text-[#0E0D0C] transition-all hover:bg-[#D4943A] active:scale-[0.98] disabled:bg-[#292520] disabled:text-[#8E8579] sm:w-auto"
+                >
+                  <Quote className="h-4 w-4" aria-hidden="true" />
+                  <span>Save Shayari</span>
+                </button>
+              </div>
             </form>
           )}
         </div>
@@ -359,15 +415,15 @@ export function ImportQueueView() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section
           aria-label="Watch Inbox"
-          className="rounded-2xl border border-[#2A2622] bg-[#181614] p-4"
+          className="rounded-2xl border border-[#292520] bg-[#161412] p-4"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#F4EFE6]">
-                <FolderSync className="h-4 w-4 text-[#2DD4BF]" aria-hidden="true" />
+              <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#F2ECE1]">
+                <FolderSync className="h-4 w-4 text-[#4ECDC4]" aria-hidden="true" />
                 <span>Watch Inbox (Syncthing)</span>
               </h2>
-              <p className="mt-0.5 font-mono text-[11px] text-[#A8A095]">
+              <p className="mt-0.5 font-mono text-[11px] text-[#A69D90]">
                 {jobsData?.watch_inbox?.dir || './watch_inbox'}
               </p>
             </div>
@@ -375,7 +431,7 @@ export function ImportQueueView() {
               type="button"
               disabled={scanningWatch || !isOnline}
               onClick={() => void handleScanWatchInbox()}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#2DD4BF]/40 bg-[#2DD4BF]/10 px-3 text-xs font-semibold text-[#2DD4BF] hover:bg-[#2DD4BF]/20 disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#4ECDC4]/40 bg-[#4ECDC4]/10 px-3 text-xs font-semibold text-[#4ECDC4] hover:bg-[#4ECDC4]/20 disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${scanningWatch ? 'animate-spin' : ''}`}
@@ -386,20 +442,20 @@ export function ImportQueueView() {
           </div>
 
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-[#141210] p-2">
-              <div className="font-mono text-sm font-bold text-[#F4EFE6]">
+            <div className="rounded-xl bg-[#12100E] p-2">
+              <div className="font-mono text-sm font-bold text-[#F2ECE1]">
                 {jobsData?.watch_inbox?.pending_files ?? 0}
               </div>
-              <div className="text-[11px] text-[#A8A095]">Pending</div>
+              <div className="text-[11px] text-[#A69D90]">Pending</div>
             </div>
-            <div className="rounded-xl bg-[#141210] p-2">
-              <div className="font-mono text-sm font-bold text-[#2DD4BF]">
+            <div className="rounded-xl bg-[#12100E] p-2">
+              <div className="font-mono text-sm font-bold text-[#4ECDC4]">
                 {jobsData?.watch_inbox?.processed_total ?? 0}
               </div>
-              <div className="text-[11px] text-[#A8A095]">Processed</div>
+              <div className="text-[11px] text-[#A69D90]">Processed</div>
             </div>
-            <div className="rounded-xl bg-[#141210] p-2">
-              <div className="truncate font-mono text-[11px] font-semibold text-[#F4EFE6]">
+            <div className="rounded-xl bg-[#12100E] p-2">
+              <div className="truncate font-mono text-[11px] font-semibold text-[#F2ECE1]">
                 {jobsData?.watch_inbox?.last_scan_at
                   ? new Date(jobsData.watch_inbox.last_scan_at).toLocaleTimeString([], {
                       hour: '2-digit',
@@ -407,12 +463,12 @@ export function ImportQueueView() {
                     })
                   : 'Never'}
               </div>
-              <div className="text-[11px] text-[#A8A095]">Last Scan</div>
+              <div className="text-[11px] text-[#A69D90]">Last Scan</div>
             </div>
           </div>
 
           {lastWatchScan && (
-            <p className="mt-2.5 rounded-lg bg-[#101C1B] px-3 py-1.5 font-mono text-[11px] text-[#CCFBF1]">
+            <p className="mt-2.5 rounded-lg bg-[#101B1A] px-3 py-1.5 font-mono text-[11px] text-[#D1F5F2]">
               Scanned: {lastWatchScan.scanned} · Enqueued: {lastWatchScan.enqueued} · Deduped:{' '}
               {lastWatchScan.duplicates_skipped} · Ignored: {lastWatchScan.ignored}
             </p>
@@ -421,27 +477,27 @@ export function ImportQueueView() {
 
         <section
           aria-label="Official Export Backlog Importer"
-          className="rounded-2xl border border-[#2A2622] bg-[#181614] p-4"
+          className="rounded-2xl border border-[#292520] bg-[#161412] p-4"
         >
-          <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#F4EFE6]">
-            <Archive className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
+          <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#F2ECE1]">
+            <Archive className="h-4 w-4 text-[#E5A952]" aria-hidden="true" />
             <span>Instagram JSON & Reddit CSV Backlog</span>
           </h2>
-          <p className="mt-0.5 text-xs text-[#A8A095]">
+          <p className="mt-0.5 text-xs text-[#A69D90]">
             Upload <code>saved_posts.json</code>, <code>liked_posts.json</code>,{' '}
             <code>saved_posts.csv</code>, or export <code>.zip</code>.
           </p>
 
           <form onSubmit={(e) => void handleExportUpload(e)} className="mt-3 space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <label className="text-xs text-[#A8A095]" htmlFor="export-source-select">
+              <label className="text-xs text-[#A69D90]" htmlFor="export-source-select">
                 Source:
               </label>
               <select
                 id="export-source-select"
                 value={exportSource}
                 onChange={(e) => setExportSource(e.target.value as ExportSourceOption)}
-                className="min-h-[40px] rounded-lg border border-[#2A2622] bg-[#141210] px-2.5 text-xs text-[#F4EFE6]"
+                className="min-h-[40px] rounded-lg border border-[#292520] bg-[#12100E] px-2.5 text-xs text-[#F2ECE1]"
               >
                 <option value="auto">Auto-detect</option>
                 <option value="instagram">Instagram JSON</option>
@@ -456,12 +512,12 @@ export function ImportQueueView() {
                 accept=".json,.csv,.zip"
                 aria-label="Export backlog file"
                 onChange={(e) => setExportFile(e.target.files?.[0] ?? null)}
-                className="min-h-[44px] flex-1 rounded-xl border border-dashed border-[#2A2622] bg-[#141210] px-3 py-2 text-xs text-[#F4EFE6] file:mr-2 file:rounded-lg file:border-0 file:bg-[#211E1B] file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-[#F59E0B]"
+                className="min-h-[44px] flex-1 rounded-xl border border-dashed border-[#292520] bg-[#12100E] px-3 py-2 text-xs text-[#F2ECE1] file:mr-2 file:rounded-lg file:border-0 file:bg-[#1F1C18] file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-[#E5A952]"
               />
               <button
                 type="submit"
                 disabled={!exportFile || importingExport || !isOnline}
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-4 text-xs font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:bg-[#2A2622] disabled:text-[#8E8579]"
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E5A952] px-4 text-xs font-semibold text-[#0E0D0C] hover:bg-[#D4943A] disabled:bg-[#292520] disabled:text-[#8E8579]"
               >
                 {importingExport ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -476,7 +532,7 @@ export function ImportQueueView() {
           {exportSummary && (
             <div
               data-testid="export-import-summary"
-              className="mt-3 rounded-xl border border-[#2DD4BF]/30 bg-[#101C1B] p-2.5 font-mono text-[11px] text-[#CCFBF1]"
+              className="mt-3 rounded-xl border border-[#4ECDC4]/30 bg-[#101B1A] p-2.5 font-mono text-[11px] text-[#D1F5F2]"
             >
               <div>Source: {exportSummary.source_detected}</div>
               <div>
@@ -492,15 +548,15 @@ export function ImportQueueView() {
       {/* Card 3: Live Ingest Queue Status */}
       <section
         aria-label="Live Ingest Queue"
-        className="rounded-2xl border border-[#2A2622] bg-[#181614] p-4"
+        className="rounded-2xl border border-[#292520] bg-[#161412] p-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[#F4EFE6]">Live Ingest Queue</h2>
+          <h2 className="text-base font-bold text-[#F2ECE1]">Live Ingest Queue</h2>
           <button
             type="button"
             onClick={() => void loadJobs(false)}
             disabled={!isOnline || jobsLoading}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#2A2622] bg-[#211E1B] px-3 text-xs font-semibold text-[#F4EFE6]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#292520] bg-[#1F1C18] px-3 text-xs font-semibold text-[#F2ECE1]"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${jobsLoading ? 'animate-spin' : ''}`}
@@ -529,8 +585,8 @@ export function ImportQueueView() {
                 onClick={() => setStatusFilter(f.key)}
                 className={`min-h-[38px] shrink-0 rounded-full border px-3 text-xs font-semibold transition-colors ${
                   active
-                    ? 'border-[#F59E0B] bg-[#F59E0B] text-[#0E0D0C]'
-                    : 'border-[#2A2622] bg-[#141210] text-[#A8A095] hover:text-[#F4EFE6]'
+                    ? 'border-[#E5A952] bg-[#E5A952] text-[#0E0D0C]'
+                    : 'border-[#292520] bg-[#12100E] text-[#A69D90] hover:text-[#F2ECE1]'
                 }`}
               >
                 {f.label} ({count})
@@ -541,7 +597,7 @@ export function ImportQueueView() {
 
         <div className="mt-3 space-y-2">
           {!jobsData || jobsData.jobs.length === 0 ? (
-            <p className="rounded-xl bg-[#141210] p-4 text-center text-xs text-[#A8A095]">
+            <p className="rounded-xl bg-[#12100E] p-4 text-center text-xs text-[#A69D90]">
               {isOnline
                 ? 'No ingest jobs in this filter.'
                 : 'Queue status will refresh automatically when back online.'}
@@ -587,18 +643,18 @@ function JobRow({
   const canCancel = job.status === 'queued' || job.status === 'running';
 
   const statusTone: Record<JobStatus, string> = {
-    queued: 'bg-[#F59E0B]/15 text-[#F59E0B]',
-    running: 'bg-[#2DD4BF]/15 text-[#2DD4BF]',
+    queued: 'bg-[#E5A952]/15 text-[#E5A952]',
+    running: 'bg-[#4ECDC4]/15 text-[#4ECDC4]',
     completed: 'bg-emerald-500/15 text-emerald-300',
-    failed: 'bg-[#F87171]/15 text-[#F87171]',
-    dead_letter: 'bg-[#F87171]/25 text-[#FCA5A5]',
-    cancelled: 'bg-[#2A2622] text-[#A8A095]',
+    failed: 'bg-[#E07A5F]/15 text-[#E07A5F]',
+    dead_letter: 'bg-[#E07A5F]/25 text-[#F7C5B8]',
+    cancelled: 'bg-[#292520] text-[#A69D90]',
   };
 
   return (
     <div
       data-testid={`job-row-${job.id}`}
-      className="rounded-xl border border-[#2A2622] bg-[#141210] p-3"
+      className="rounded-xl border border-[#292520] bg-[#12100E] p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1">
@@ -615,16 +671,16 @@ function JobRow({
               )}
               <span>{job.status}</span>
             </span>
-            <span className="rounded bg-[#211E1B] px-1.5 py-0.5 font-mono text-[10px] text-[#A8A095]">
+            <span className="rounded bg-[#1F1C18] px-1.5 py-0.5 font-mono text-[10px] text-[#A69D90]">
               {job.source_channel}
             </span>
-            <span className="font-mono text-[10px] text-[#A8A095]">
+            <span className="font-mono text-[10px] text-[#A69D90]">
               {job.attempts}/{job.max_attempts} tries
             </span>
             {job.status === 'queued' &&
               job.run_after &&
               new Date(job.run_after).getTime() > Date.now() + 5000 && (
-                <span className="rounded bg-[#F59E0B]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#F59E0B]">
+                <span className="rounded bg-[#E5A952]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#E5A952]">
                   Scheduled{' '}
                   {new Date(job.run_after).toLocaleTimeString([], {
                     hour: '2-digit',
@@ -634,7 +690,7 @@ function JobRow({
               )}
           </div>
 
-          <p className="truncate text-xs text-[#F4EFE6]">
+          <p className="truncate text-xs text-[#F2ECE1]">
             {job.source_url || String(job.payload?.filename ?? job.job_type)}
           </p>
         </div>
@@ -645,7 +701,7 @@ function JobRow({
               type="button"
               disabled={isMutating}
               onClick={onRetry}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-3 text-xs font-semibold text-[#F59E0B] hover:bg-[#F59E0B]/25"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[#E5A952]/40 bg-[#E5A952]/15 px-3 text-xs font-semibold text-[#E5A952] hover:bg-[#E5A952]/25"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Retry</span>
@@ -656,7 +712,7 @@ function JobRow({
               type="button"
               disabled={isMutating}
               onClick={onCancel}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[#2A2622] bg-[#211E1B] px-3 text-xs font-semibold text-[#A8A095] hover:text-[#F87171]"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[#292520] bg-[#1F1C18] px-3 text-xs font-semibold text-[#A69D90] hover:text-[#E07A5F]"
             >
               <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Cancel</span>
@@ -670,7 +726,7 @@ function JobRow({
           <button
             type="button"
             onClick={onToggleError}
-            className="text-left font-mono text-[11px] text-[#F87171] hover:underline"
+            className="text-left font-mono text-[11px] text-[#E07A5F] hover:underline"
           >
             {errorExpanded
               ? job.last_error

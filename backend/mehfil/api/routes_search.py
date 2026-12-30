@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from mehfil.db.repositories import ALLOWED_MEDIA_CATEGORIES, slugify_tag
-from mehfil.db.search import SearchResponse, hybrid_search
+from mehfil.db.search import SearchResponse, SortMode, hybrid_search
 
 router = APIRouter(tags=["search"])
 
@@ -40,6 +40,7 @@ async def search_vault(
     pinned_offline: bool = Query(default=False),
     tag: str | None = Query(default=None),
     collection_id: UUID | None = Query(default=None),
+    sort: SortMode = Query(default="recent"),
     limit: int = Query(default=24, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     w_sem: float | None = Query(default=None, ge=0.0, le=20.0),
@@ -67,6 +68,7 @@ async def search_vault(
             pinned_offline=pinned_offline,
             tag_slug=slugify_tag(tag) if tag and tag.strip() else None,
             collection_id=collection_id,
+            sort=sort,
             limit=limit,
             offset=offset,
             rrf_k=rrf_k if rrf_k is not None else settings.rrf_k,

@@ -26,6 +26,20 @@ from mehfil.db.repositories import (
     to_pgvector,
 )
 
+SortMode = Literal["recent", "most_shared", "random"]
+
+_BROWSE_ORDER_SQL: dict[SortMode, str] = {
+    "recent": "i.created_at DESC, i.id ASC",
+    "most_shared": "i.share_count DESC, i.is_favorite DESC, i.created_at DESC, i.id ASC",
+    "random": "random()",
+}
+
+_HYBRID_ORDER_SQL: dict[SortMode, str] = {
+    "recent": "fu.rrf_score DESC, i_ord.created_at DESC, fu.id ASC",
+    "most_shared": "i_ord.share_count DESC, fu.rrf_score DESC, i_ord.created_at DESC, fu.id ASC",
+    "random": "random()",
+}
+
 
 class RRFConfig(BaseModel):
     k: float = 40.0
@@ -86,8 +100,9 @@ _INLINE_FILTERS_SQL = """
 """
 
 
-def _build_hybrid_rrf_sql(*, has_embedding: bool) -> str:
+def _build_hybrid_rrf_sql(*, has_embedding: bool, sort: SortMode = "recent") -> str:
     """Build the single-query Hybrid RRF SQL statement with index-friendly branching."""
+    hybrid_order = _HYBRID_ORDER_SQL[sort]
     if has_embedding:
         semantic_cte = f"""
         semantic_hits AS (
@@ -193,12 +208,17 @@ def _build_hybrid_rrf_sql(*, has_embedding: bool) -> str:
     ),
     paged AS (
       SELECT
-        fu.*,
-        COUNT(*) OVER () AS total_matches
-      FROM fused fu
-      JOIN items i_ord ON i_ord.id = fu.id
-      ORDER BY fu.rrf_score DESC, i_ord.created_at DESC, fu.id ASC
-      LIMIT %(limit)s OFFSET %(offset)s
+        sub.*,
+        ROW_NUMBER() OVER () AS rn
+      FROM (
+        SELECT
+          fu.*,
+          COUNT(*) OVER () AS total_matches
+        FROM fused fu
+        JOIN items i_ord ON i_ord.id = fu.id
+        ORDER BY {hybrid_order}
+        LIMIT %(limit)s OFFSET %(offset)s
+      ) sub
     )
     SELECT
       p.total_matches,
@@ -213,7 +233,7 @@ def _build_hybrid_rrf_sql(*, has_embedding: bool) -> str:
     FROM paged p
     JOIN items i ON i.id = p.id
     {ITEM_CARD_LATERAL_JOINS_SQL}
-    ORDER BY p.rrf_score DESC, i.created_at DESC, i.id ASC
+    ORDER BY p.rn ASC
     """
 
 
@@ -227,6 +247,7 @@ async def hybrid_search(
     pinned_offline: bool = False,
     tag_slug: str | None = None,
     collection_id: UUID | None = None,
+    sort: SortMode = "recent",
     limit: int = 24,
     offset: int = 0,
     rrf_k: float = 40.0,
@@ -249,6 +270,7 @@ async def hybrid_search(
     )
 
     if not q and q_vec is None:
+        browse_order = _BROWSE_ORDER_SQL[sort]
         params = {
             "categories": clean_cats,
             "favorites_only": bool(favorites_only),
@@ -270,17 +292,22 @@ async def hybrid_search(
             await cur.execute(
                 f"""
                 WITH matched AS (
-                  SELECT i.id
-                  FROM items i
-                  WHERE {_INLINE_FILTERS_SQL}
-                  ORDER BY i.created_at DESC, i.id ASC
-                  LIMIT %(limit)s OFFSET %(offset)s
+                  SELECT
+                    sub.id,
+                    ROW_NUMBER() OVER () AS rn
+                  FROM (
+                    SELECT i.id
+                    FROM items i
+                    WHERE {_INLINE_FILTERS_SQL}
+                    ORDER BY {browse_order}
+                    LIMIT %(limit)s OFFSET %(offset)s
+                  ) sub
                 )
                 SELECT {ITEM_CARD_COLUMNS_SQL}
                 FROM matched m
                 JOIN items i ON i.id = m.id
                 {ITEM_CARD_LATERAL_JOINS_SQL}
-                ORDER BY i.created_at DESC, i.id ASC
+                ORDER BY m.rn ASC
                 """,
                 params,
             )
@@ -301,7 +328,7 @@ async def hybrid_search(
 
     eff_candidate_limit = max(candidate_limit, limit + offset + 36)
     has_embedding = q_vec is not None
-    sql_query = _build_hybrid_rrf_sql(has_embedding=has_embedding)
+    sql_query = _build_hybrid_rrf_sql(has_embedding=has_embedding, sort=sort)
 
     search_params: dict[str, Any] = {
         "query": q,

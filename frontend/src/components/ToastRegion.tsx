@@ -95,20 +95,20 @@ export function ToastRegion() {
             : 'opacity-0'
         } ${
           toast?.tone === 'error'
-            ? 'border-[#F87171]/40 bg-[#2A1919] text-[#FCA5A5]'
+            ? 'border-[#E07A5F]/45 bg-[#2A1916] text-[#F7C5B8]'
             : toast?.tone === 'info'
-              ? 'border-[#2DD4BF]/35 bg-[#152423] text-[#CCFBF1]'
-              : 'border-[#F59E0B]/40 bg-[#211E1B] text-[#F4EFE6]'
+              ? 'border-[#4ECDC4]/35 bg-[#112221] text-[#D1F5F2]'
+              : 'border-[#E5A952]/38 bg-[#1F1C18] text-[#F2ECE1]'
         }`}
       >
         {toast && (
           <>
             {toast.tone === 'error' ? (
-              <AlertCircle className="h-4 w-4 shrink-0 text-[#F87171]" aria-hidden="true" />
+              <AlertCircle className="h-4 w-4 shrink-0 text-[#E07A5F]" aria-hidden="true" />
             ) : toast.tone === 'info' ? (
-              <Info className="h-4 w-4 shrink-0 text-[#2DD4BF]" aria-hidden="true" />
+              <Info className="h-4 w-4 shrink-0 text-[#4ECDC4]" aria-hidden="true" />
             ) : (
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#F59E0B]" aria-hidden="true" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#E5A952]" aria-hidden="true" />
             )}
             <span>{toast.message}</span>
           </>

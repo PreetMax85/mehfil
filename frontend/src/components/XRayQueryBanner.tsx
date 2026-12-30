@@ -22,36 +22,36 @@ export function XRayQueryBanner({ response }: XRayQueryBannerProps) {
     <section
       aria-label="PostgreSQL DB X-Ray Telemetry"
       data-testid="xray-query-banner"
-      className="rounded-xl border border-[#2DD4BF]/35 bg-[#101C1B] p-3 font-mono text-xs text-[#CCFBF1]"
+      className="rounded-xl border border-[#4ECDC4]/30 bg-[#101B1A] p-3 font-mono text-xs text-[#D1F5F2]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 font-semibold text-[#2DD4BF]">
+        <div className="flex items-center gap-1.5 font-semibold text-[#4ECDC4]">
           <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>DB X-Ray</span>
-          <span className="rounded bg-[#2DD4BF]/15 px-1.5 py-0.5 text-[11px] uppercase">
+          <span className="rounded bg-[#4ECDC4]/14 px-1.5 py-0.5 text-[11px] uppercase">
             {mode === 'hybrid_rrf' ? 'Hybrid RRF' : 'Browse'}
           </span>
         </div>
 
-        <div className="inline-flex items-center gap-1 rounded-full border border-[#2DD4BF]/30 bg-[#0E0D0C]/70 px-2.5 py-0.5 text-[11px] text-[#2DD4BF]">
+        <div className="inline-flex items-center gap-1 rounded-full border border-[#4ECDC4]/28 bg-[#0E0D0C]/75 px-2.5 py-0.5 text-[11px] text-[#4ECDC4]">
           <Activity className="h-3 w-3" aria-hidden="true" />
-          <span>SQL: {sql_latency_ms.toFixed(2)} ms</span>
+          <span className="tabular-nums">SQL: {sql_latency_ms.toFixed(2)} ms</span>
         </div>
       </div>
 
       {query.trim().length > 0 && (
-        <div className="mt-2 truncate rounded bg-[#0E0D0C]/60 px-2 py-1 text-[11px] text-[#A8A095]">
-          normalize_hinglish(<span className="text-[#F4EFE6]">'{query}'</span>) →{' '}
-          <span className="text-[#2DD4BF]">'{normalized_query}'</span>
+        <div className="mt-2 truncate rounded bg-[#0E0D0C]/65 px-2 py-1 text-[11px] text-[#A69D90]">
+          normalize_hinglish(<span className="text-[#F2ECE1]">'{query}'</span>) →{' '}
+          <span className="text-[#4ECDC4]">'{normalized_query}'</span>
         </div>
       )}
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#A8A095]">
-        <span>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#A69D90]">
+        <span className="tabular-nums">
           k={rrf_config.k} · w_sem={rrf_config.w_semantic} · w_fts={rrf_config.w_fts} · w_trgm=
           {rrf_config.w_trgm}
         </span>
-        <span className="text-[#2DD4BF]">
+        <span className="tabular-nums text-[#4ECDC4]">
           Signals: HNSW({semCount}) · FTS({ftsCount}) · Trgm({trgmCount})
         </span>
       </div>

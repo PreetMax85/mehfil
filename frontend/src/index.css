@@ -2,18 +2,19 @@
 
 @theme {
   --color-obsidian: #0E0D0C;
-  --color-surface: #181614;
-  --color-surface-border: #2A2622;
-  --color-elevated: #211E1B;
-  --color-amber-accent: #F59E0B;
-  --color-amber-hover: #D97706;
-  --color-xray-teal: #2DD4BF;
-  --color-xray-teal-deep: #14B8A6;
-  --color-parchment: #F4EFE6;
-  --color-muted: #A8A095;
-  --color-danger: #F87171;
+  --color-surface: #161412;
+  --color-surface-border: #292520;
+  --color-elevated: #1F1C18;
+  --color-amber-accent: #E5A952;
+  --color-amber-hover: #D4943A;
+  --color-xray-teal: #4ECDC4;
+  --color-xray-teal-deep: #2BA89F;
+  --color-parchment: #F2ECE1;
+  --color-muted: #A69D90;
+  --color-danger: #E07A5F;
 
   --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --font-editorial: "Newsreader", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --font-devanagari: "Noto Sans Devanagari", system-ui, sans-serif;
   --font-urdu: "Noto Nastaliq Urdu", "Mehr Nastaliq", serif;
@@ -26,10 +27,38 @@
 html,
 body {
   background-color: #0E0D0C;
-  color: #F4EFE6;
+  background-image: radial-gradient(
+    ellipse 85% 32% at 50% 0%,
+    rgba(229, 169, 82, 0.055),
+    transparent 72%
+  );
+  background-attachment: fixed;
+  color: #F2ECE1;
   font-family: var(--font-sans);
   overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
+}
+
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+.font-editorial {
+  font-family: var(--font-editorial);
+}
+
+.shayari-editorial {
+  font-family: var(--font-editorial);
+  text-wrap: pretty;
+}
+
+.card-surface {
+  box-shadow: inset 0 1px 0 rgba(242, 236, 225, 0.045);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Native <dialog> modal scroll containment (Modern Web Guidance) */
@@ -77,6 +106,19 @@ dialog::backdrop {
 
 .bottom-nav-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (forced-colors: active) {
+  .card-surface {
+    box-shadow: none;
+    border: 1px solid CanvasText;
+  }
+
+  button[aria-pressed="true"],
+  button[aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

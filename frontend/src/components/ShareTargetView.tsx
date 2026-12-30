@@ -74,16 +74,16 @@ export function ShareTargetView({
     <main className="mx-auto flex min-h-[75dvh] max-w-md flex-col items-center justify-center px-4 py-8">
       <div
         data-testid="share-target-card"
-        className="w-full rounded-2xl border border-[#2A2622] bg-[#181614] p-6 text-center shadow-xl"
+        className="card-surface w-full rounded-2xl border border-[#292520] bg-[#161412] p-6 text-center shadow-xl"
       >
         {status === 'processing' && (
           <>
             <Loader2
-              className="mx-auto h-10 w-10 animate-spin text-[#F59E0B]"
+              className="mx-auto h-10 w-10 animate-spin text-[#E5A952]"
               aria-hidden="true"
             />
-            <h1 className="mt-4 text-lg font-bold text-[#F4EFE6]">Saving to Mehfil…</h1>
-            <p className="mt-1 text-xs text-[#A8A095]">
+            <h1 className="mt-4 text-lg font-bold text-[#F2ECE1]">Saving to Mehfil…</h1>
+            <p className="mt-1 text-xs text-[#A69D90]">
               Zero tagging required — queueing automatically.
             </p>
           </>
@@ -91,11 +91,11 @@ export function ShareTargetView({
 
         {status === 'queued' && (
           <>
-            <CheckCircle2 className="mx-auto h-10 w-10 text-[#F59E0B]" aria-hidden="true" />
-            <h1 className="mt-4 text-lg font-bold text-[#F4EFE6]">
+            <CheckCircle2 className="mx-auto h-10 w-10 text-[#E5A952]" aria-hidden="true" />
+            <h1 className="mt-4 text-lg font-bold text-[#F2ECE1]">
               {deduplicated ? 'Already in Mehfil' : 'Queued in Mehfil'}
             </h1>
-            <p className="mt-1 text-xs text-[#A8A095]">
+            <p className="mt-1 text-xs text-[#A69D90]">
               Captured with zero tagging. AI enrichment & embeddings are running in the background.
             </p>
           </>
@@ -103,9 +103,9 @@ export function ShareTargetView({
 
         {status === 'offline_queued' && (
           <>
-            <CloudOff className="mx-auto h-10 w-10 text-[#2DD4BF]" aria-hidden="true" />
-            <h1 className="mt-4 text-lg font-bold text-[#F4EFE6]">Saved offline</h1>
-            <p className="mt-1 text-xs text-[#A8A095]">
+            <CloudOff className="mx-auto h-10 w-10 text-[#4ECDC4]" aria-hidden="true" />
+            <h1 className="mt-4 text-lg font-bold text-[#F2ECE1]">Saved offline</h1>
+            <p className="mt-1 text-xs text-[#A69D90]">
               Stored safely in Pocket Deck — will auto-queue to Mehfil as soon as you reconnect.
             </p>
           </>
@@ -113,9 +113,9 @@ export function ShareTargetView({
 
         {status === 'error' && (
           <>
-            <AlertTriangle className="mx-auto h-10 w-10 text-[#F87171]" aria-hidden="true" />
-            <h1 className="mt-4 text-lg font-bold text-[#F4EFE6]">Could not capture share</h1>
-            <p className="mt-1 text-xs text-[#A8A095]">
+            <AlertTriangle className="mx-auto h-10 w-10 text-[#E07A5F]" aria-hidden="true" />
+            <h1 className="mt-4 text-lg font-bold text-[#F2ECE1]">Could not capture share</h1>
+            <p className="mt-1 text-xs text-[#A69D90]">
               {reason
                 ? `Share payload rejected (${reason}). Try sharing a link, text, or media file.`
                 : 'No shareable URL, text, or media file was detected.'}
@@ -127,14 +127,14 @@ export function ShareTargetView({
           <button
             type="button"
             onClick={onOpenVault}
-            className="min-h-[48px] flex-1 rounded-xl bg-[#F59E0B] px-4 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706]"
+            className="min-h-[48px] flex-1 rounded-xl bg-[#E5A952] px-4 text-sm font-semibold text-[#0E0D0C] transition-all hover:bg-[#D4943A] active:scale-[0.98]"
           >
             Open Vault
           </button>
           <button
             type="button"
             onClick={onOpenQueue}
-            className="min-h-[48px] flex-1 rounded-xl border border-[#2A2622] bg-[#211E1B] px-4 text-sm font-semibold text-[#F4EFE6] hover:border-[#3A3530]"
+            className="min-h-[48px] flex-1 rounded-xl border border-[#292520] bg-[#1F1C18] px-4 text-sm font-semibold text-[#F2ECE1] transition-all hover:border-[#3A342D] active:scale-[0.98]"
           >
             View Queue
           </button>

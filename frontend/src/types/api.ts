@@ -46,6 +46,8 @@ export type FilterChipKey =
   | 'tunes'
   | 'favorites';
 
+export type VaultSortMode = 'recent' | 'most_shared' | 'random';
+
 export interface ItemCard {
   id: string;
   title: string;

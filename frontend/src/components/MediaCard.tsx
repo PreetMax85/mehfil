@@ -29,6 +29,7 @@ interface MediaCardProps {
   blobVersion?: number;
   onToggleFavorite: (item: ItemCard) => void;
   onOpenSimilar: (item: ItemCard) => void;
+  onShared?: (itemId: string) => void;
   compact?: boolean;
 }
 
@@ -41,6 +42,7 @@ export function MediaCard({
   blobVersion = 0,
   onToggleFavorite,
   onOpenSimilar,
+  onShared,
   compact = false,
 }: MediaCardProps) {
   const { showToast } = useToast();
@@ -156,6 +158,9 @@ export function MediaCard({
     try {
       const outcome = await shareItem(item);
       if (outcome.status === 'cancelled') return;
+      if (outcome.status !== 'error') {
+        onShared?.(item.id);
+      }
       if (outcome.message) {
         showToast(outcome.message, outcome.status === 'error' ? 'error' : 'success');
       }
@@ -175,14 +180,14 @@ export function MediaCard({
   return (
     <article
       data-testid={`media-card-${item.id}`}
-      className="flex flex-col overflow-hidden rounded-2xl border border-[#2A2622] bg-[#181614] shadow-sm transition-colors hover:border-[#3A3530]"
+      className="card-surface flex flex-col overflow-hidden rounded-2xl border border-[#292520] bg-[#161412] transition-colors hover:border-[#3A342D]"
     >
       {/* Media Viewport */}
       <div className="p-2.5 pb-0">
         {item.media_category === 'shayari' && <ShayariBlock item={item} />}
 
         {(item.media_category === 'meme' || item.media_category === 'image') && (
-          <div className="relative overflow-hidden rounded-xl bg-[#12100E]">
+          <div className="relative overflow-hidden rounded-xl bg-[#110F0D]">
             {resolvedMediaUrl ? (
               <img
                 src={resolvedMediaUrl}
@@ -192,7 +197,7 @@ export function MediaCard({
                 className={`w-full object-contain ${compact ? 'max-h-[260px]' : 'max-h-[420px]'}`}
               />
             ) : (
-              <div className="flex h-44 items-center justify-center text-xs text-[#A8A095]">
+              <div className="flex h-44 items-center justify-center text-xs text-[#A69D90]">
                 Preview unavailable
               </div>
             )}
@@ -201,7 +206,7 @@ export function MediaCard({
 
         {item.media_category === 'gif' && (
           <div className="relative overflow-hidden rounded-xl bg-[#12100E]">
-            <span className="pointer-events-none absolute left-2.5 top-2.5 z-10 rounded-md bg-[#0E0D0C]/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#F59E0B] backdrop-blur-sm">
+            <span className="pointer-events-none absolute left-2.5 top-2.5 z-10 rounded-md bg-[#0E0D0C]/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E5A952] backdrop-blur-sm">
               GIF
             </span>
             {isGifVideo && resolvedMediaUrl ? (
@@ -226,7 +231,7 @@ export function MediaCard({
                 className={`w-full object-contain ${compact ? 'max-h-[260px]' : 'max-h-[420px]'}`}
               />
             ) : (
-              <div className="flex h-44 items-center justify-center text-xs text-[#A8A095]">
+              <div className="flex h-44 items-center justify-center text-xs text-[#A69D90]">
                 GIF unavailable
               </div>
             )}
@@ -261,7 +266,7 @@ export function MediaCard({
                     if (videoRef.current) videoRef.current.muted = nextMuted;
                   }}
                   aria-label={videoMuted ? 'Unmute video' : 'Mute video'}
-                  className="absolute right-2.5 top-2.5 flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full bg-[#0E0D0C]/75 text-[#F4EFE6] backdrop-blur-sm"
+                  className="absolute right-2.5 top-2.5 flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full bg-[#0E0D0C]/75 text-[#F2ECE1] backdrop-blur-sm"
                 >
                   {videoMuted ? (
                     <VolumeX className="h-4 w-4" aria-hidden="true" />
@@ -286,17 +291,17 @@ export function MediaCard({
                     className={`w-full object-cover ${compact ? 'h-48' : 'max-h-[360px] min-h-[200px]'}`}
                   />
                 ) : (
-                  <div className="flex h-48 w-full items-center justify-center bg-[#141210] text-xs text-[#A8A095]">
+                  <div className="flex h-48 w-full items-center justify-center bg-[#12100E] text-xs text-[#A69D90]">
                     Tap to play clip
                   </div>
                 )}
                 <span className="absolute inset-0 flex items-center justify-center bg-black/30 transition-colors group-hover:bg-black/20">
-                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#F59E0B] text-[#0E0D0C] shadow-lg">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#E5A952] text-[#0E0D0C] shadow-lg">
                     <Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden="true" />
                   </span>
                 </span>
                 {item.duration_ms != null && (
-                  <span className="absolute bottom-2.5 right-2.5 rounded-md bg-[#0E0D0C]/85 px-2 py-0.5 font-mono text-xs font-medium text-[#F4EFE6]">
+                  <span className="absolute bottom-2.5 right-2.5 rounded-md bg-[#0E0D0C]/85 px-2 py-0.5 font-mono text-xs font-medium text-[#F2ECE1]">
                     {formatDurationMs(item.duration_ms)}
                   </span>
                 )}
@@ -306,7 +311,7 @@ export function MediaCard({
         )}
 
         {isAudioCard && (
-          <div className="rounded-xl border border-[#2A2622] bg-[#141210] p-3">
+          <div className="rounded-xl border border-[#292520] bg-[#12100E] p-3">
             <audio
               ref={audioRef}
               src={resolvedMediaUrl ?? undefined}
@@ -327,7 +332,7 @@ export function MediaCard({
                 type="button"
                 onClick={handleToggleAudio}
                 aria-label={audioPlaying ? `Pause ${item.title}` : `Play ${item.title}`}
-                className="flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-full bg-[#F59E0B] text-[#0E0D0C] transition-colors hover:bg-[#D97706]"
+                className="flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-full bg-[#E5A952] text-[#0E0D0C] transition-colors hover:bg-[#D4943A]"
               >
                 {audioPlaying ? (
                   <Pause className="h-5 w-5 fill-current" aria-hidden="true" />
@@ -338,11 +343,11 @@ export function MediaCard({
 
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#211E1B] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#F59E0B]">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#1F1C18] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#E5A952]">
                     <Music className="h-3 w-3" aria-hidden="true" />
                     {item.media_category === 'voice_clip' ? 'Voice' : 'Tune'}
                   </span>
-                  <span className="font-mono text-[11px] text-[#A8A095]">
+                  <span className="font-mono text-[11px] text-[#A69D90]">
                     {formatDurationMs(audioCurrentSec * 1000)} /{' '}
                     {formatDurationMs(
                       audioDurationSec > 0 ? audioDurationSec * 1000 : item.duration_ms
@@ -357,7 +362,7 @@ export function MediaCard({
                   value={Math.min(audioCurrentSec, audioDurationSec || 1)}
                   onChange={handleAudioSeek}
                   aria-label={`Seek ${item.title}`}
-                  className="h-1.5 w-full cursor-pointer accent-[#F59E0B]"
+                  className="h-1.5 w-full cursor-pointer accent-[#E5A952]"
                 />
               </div>
             </div>
@@ -367,7 +372,7 @@ export function MediaCard({
 
       {/* Compact Metadata (full-width title + max 2 mood chips) */}
       <div className="flex flex-col gap-1.5 px-3 pt-2.5">
-        <h3 className="min-w-0 line-clamp-2 text-sm font-semibold leading-snug text-[#F4EFE6]">
+        <h3 className="min-w-0 line-clamp-2 text-sm font-semibold leading-snug text-[#F2ECE1]">
           {item.title}
         </h3>
         {visibleMoodTags.length > 0 && (
@@ -375,7 +380,7 @@ export function MediaCard({
             {visibleMoodTags.map((tag) => (
               <span
                 key={tag}
-                className="rounded-full bg-[#211E1B] px-2 py-0.5 text-[11px] text-[#A8A095]"
+                className="rounded-full bg-[#1F1C18] px-2 py-0.5 text-[11px] text-[#A69D90]"
               >
                 {tag}
               </span>
@@ -385,33 +390,35 @@ export function MediaCard({
       </div>
 
       {/* Thumb Action Row (<= 3 primary controls, >=48px targets) */}
-      <div className="mt-2.5 flex items-center gap-2 border-t border-[#2A2622]/70 px-2.5 py-2">
+      <div className="mt-2.5 flex items-center gap-2 border-t border-[#292520]/80 px-2.5 py-2">
         <button
           type="button"
           onClick={() => void handleShare()}
           disabled={isSharing}
           aria-label={`Share ${item.title}`}
-          className={`inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold transition-colors ${
+          className={`inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition-all active:scale-[0.98] ${
             item.media_category === 'shayari'
-              ? 'border border-[#2A2622] bg-[#211E1B] text-[#F4EFE6] hover:border-[#F59E0B]/50'
-              : 'bg-[#F59E0B] text-[#0E0D0C] hover:bg-[#D97706]'
+              ? 'border-[#292520] bg-[#1F1C18] text-[#F2ECE1] hover:border-[#E5A952]/45'
+              : 'border-[#E5A952]/35 bg-[#E5A952]/14 text-[#F3DFBE] hover:bg-[#E5A952]/22'
           }`}
         >
           {isSharing ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            <Loader2 className="h-4 w-4 animate-spin text-[#E5A952]" aria-hidden="true" />
           ) : (
-            <Share2 className="h-4 w-4" aria-hidden="true" />
+            <Share2 className="h-4 w-4 text-[#E5A952]" aria-hidden="true" />
           )}
-          <span>Share</span>
+          <span className="tabular-nums">
+            {item.share_count > 0 ? `Share · ${item.share_count}` : 'Share'}
+          </span>
         </button>
 
         <button
           type="button"
           onClick={() => onOpenSimilar(item)}
           aria-label={`More like ${item.title}`}
-          className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-[#2A2622] bg-[#211E1B] px-3 text-xs font-semibold text-[#F4EFE6] transition-colors hover:border-[#3A3530]"
+          className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-[#292520] bg-[#1F1C18] px-3 text-xs font-semibold text-[#F2ECE1] transition-all hover:border-[#3A342D] active:scale-[0.98]"
         >
-          <Sparkles className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
+          <Sparkles className="h-4 w-4 text-[#E5A952]" aria-hidden="true" />
           <span>Similar</span>
         </button>
 
@@ -420,14 +427,14 @@ export function MediaCard({
           onClick={() => onToggleFavorite(item)}
           aria-pressed={isPinned}
           aria-label={isPinned ? `Unpin ${item.title} from favorites` : `Pin ${item.title} to Pocket Deck`}
-          className={`relative inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border px-2.5 transition-colors ${
+          className={`relative inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border px-2.5 transition-all active:scale-[0.96] ${
             isPinned
-              ? 'border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#F59E0B]'
-              : 'border-[#2A2622] bg-[#211E1B] text-[#A8A095] hover:text-[#F4EFE6]'
+              ? 'border-[#E5A952]/48 bg-[#E5A952]/14 text-[#E5A952]'
+              : 'border-[#292520] bg-[#1F1C18] text-[#A69D90] hover:text-[#F2ECE1]'
           }`}
         >
           {isCachingOffline ? (
-            <Loader2 className="h-4 w-4 animate-spin text-[#2DD4BF]" aria-hidden="true" />
+            <Loader2 className="h-4 w-4 animate-spin text-[#4ECDC4]" aria-hidden="true" />
           ) : (
             <Star className={`h-4 w-4 ${isPinned ? 'fill-current' : ''}`} aria-hidden="true" />
           )}
@@ -435,7 +442,7 @@ export function MediaCard({
             <CheckCircle2
               data-testid={`offline-ready-${item.id}`}
               aria-label="Offline Ready"
-              className="absolute right-1 top-1 h-3 w-3 text-[#2DD4BF]"
+              className="absolute right-1 top-1 h-3 w-3 text-[#4ECDC4]"
             />
           )}
         </button>
@@ -455,15 +462,15 @@ function CardXRayStrip({ xray }: { xray: XRayBreakdown }) {
   return (
     <div
       data-testid="card-xray-strip"
-      className="border-t border-[#2DD4BF]/25 bg-[#0F1A19] px-3 py-2 font-mono text-[11px] text-[#A8A095]"
+      className="border-t border-[#4ECDC4]/25 bg-[#0F1918] px-3 py-2 font-mono text-[11px] tabular-nums text-[#A69D90]"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span className="font-semibold text-[#2DD4BF]">
+        <span className="font-semibold text-[#4ECDC4]">
           RRF: {xray.rrf_score.toFixed(4)}
         </span>
         <span>
           Sem:{' '}
-          <strong className="text-[#F4EFE6]">
+          <strong className="text-[#F2ECE1]">
             {xray.semantic_rank != null
               ? `#${xray.semantic_rank} (${(xray.semantic_score ?? 0).toFixed(2)})`
               : '—'}
@@ -471,7 +478,7 @@ function CardXRayStrip({ xray }: { xray: XRayBreakdown }) {
         </span>
         <span>
           FTS:{' '}
-          <strong className="text-[#F4EFE6]">
+          <strong className="text-[#F2ECE1]">
             {xray.fts_rank != null
               ? `#${xray.fts_rank} (${(xray.fts_score ?? 0).toFixed(2)})`
               : '—'}
@@ -479,7 +486,7 @@ function CardXRayStrip({ xray }: { xray: XRayBreakdown }) {
         </span>
         <span>
           Trgm:{' '}
-          <strong className="text-[#F4EFE6]">
+          <strong className="text-[#F2ECE1]">
             {xray.trgm_rank != null
               ? `#${xray.trgm_rank} (${(xray.trgm_score ?? 0).toFixed(2)})`
               : '—'}
@@ -488,14 +495,14 @@ function CardXRayStrip({ xray }: { xray: XRayBreakdown }) {
       </div>
 
       <div className="mt-1.5 grid grid-cols-3 gap-1.5" aria-hidden="true">
-        <div className="h-1 overflow-hidden rounded-full bg-[#211E1B]">
-          <div className="h-full bg-[#2DD4BF]" style={{ width: `${semPct}%` }} />
+        <div className="h-1 overflow-hidden rounded-full bg-[#1F1C18]">
+          <div className="h-full bg-[#4ECDC4]" style={{ width: `${semPct}%` }} />
         </div>
-        <div className="h-1 overflow-hidden rounded-full bg-[#211E1B]">
-          <div className="h-full bg-[#F59E0B]" style={{ width: `${ftsPct}%` }} />
+        <div className="h-1 overflow-hidden rounded-full bg-[#1F1C18]">
+          <div className="h-full bg-[#E5A952]" style={{ width: `${ftsPct}%` }} />
         </div>
-        <div className="h-1 overflow-hidden rounded-full bg-[#211E1B]">
-          <div className="h-full bg-[#A78BFA]" style={{ width: `${trgmPct}%` }} />
+        <div className="h-1 overflow-hidden rounded-full bg-[#1F1C18]">
+          <div className="h-full bg-[#E07A5F]" style={{ width: `${trgmPct}%` }} />
         </div>
       </div>
     </div>

@@ -79,19 +79,19 @@ export function ShayariBlock({ item, onCopied }: ShayariBlockProps) {
 
   const originalClass =
     scriptMeta.script === 'urdu'
-      ? 'shayari-urdu font-urdu text-lg text-[#F4EFE6] whitespace-pre-line'
+      ? 'shayari-urdu font-urdu text-lg text-[#F2ECE1] whitespace-pre-line'
       : scriptMeta.script === 'devanagari'
-        ? 'shayari-devanagari font-devanagari text-base text-[#F4EFE6] whitespace-pre-line'
-        : 'text-base leading-relaxed text-[#F4EFE6] whitespace-pre-line';
+        ? 'shayari-devanagari font-devanagari text-base text-[#F2ECE1] whitespace-pre-line'
+        : 'shayari-editorial text-[1.06rem] leading-[1.7] text-[#F2ECE1] whitespace-pre-line';
 
   return (
-    <div className="rounded-xl border border-[#2A2622] border-s-2 border-s-[#F59E0B] bg-[#141210] p-4">
+    <div className="rounded-xl border border-[#292520] border-s-2 border-s-[#E5A952]/80 bg-[#12100E] p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         {hasBoth ? (
           <div
             role="group"
             aria-label="Script display mode"
-            className="inline-flex rounded-full border border-[#2A2622] bg-[#181614] p-0.5"
+            className="inline-flex rounded-full border border-[#292520] bg-[#161412] p-0.5"
           >
             {(['both', 'original', 'hinglish'] as const).map((option) => (
               <button
@@ -101,8 +101,8 @@ export function ShayariBlock({ item, onCopied }: ShayariBlockProps) {
                 onClick={() => setMode(option)}
                 className={`min-h-[34px] rounded-full px-2.5 text-xs font-medium capitalize transition-colors ${
                   mode === option
-                    ? 'bg-[#2A2622] text-[#F59E0B]'
-                    : 'text-[#A8A095] hover:text-[#F4EFE6]'
+                    ? 'bg-[#292520] text-[#E5A952]'
+                    : 'text-[#A69D90] hover:text-[#F2ECE1]'
                 }`}
               >
                 {option === 'both' ? 'Both' : option === 'original' ? 'Original' : 'Hinglish'}
@@ -110,7 +110,7 @@ export function ShayariBlock({ item, onCopied }: ShayariBlockProps) {
             ))}
           </div>
         ) : (
-          <span className="text-[11px] font-medium uppercase tracking-wider text-[#F59E0B]/80">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-[#E5A952]/85">
             Shayari
           </span>
         )}
@@ -122,10 +122,10 @@ export function ShayariBlock({ item, onCopied }: ShayariBlockProps) {
             data-copied={copyState === 'copied' ? '' : undefined}
             data-failed={copyState === 'failed' ? '' : undefined}
             aria-label={`Copy shayari ${item.title}`}
-            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-all active:scale-[0.97] ${
               copyState === 'copied'
-                ? 'bg-[#2DD4BF] text-[#0E0D0C]'
-                : 'bg-[#F59E0B] text-[#0E0D0C] hover:bg-[#D97706]'
+                ? 'bg-[#4ECDC4] text-[#0E0D0C]'
+                : 'bg-[#E5A952] text-[#0E0D0C] hover:bg-[#D4943A]'
             }`}
           >
             {copyState === 'copied' ? (
@@ -158,8 +158,8 @@ export function ShayariBlock({ item, onCopied }: ShayariBlockProps) {
             data-testid="shayari-hinglish"
             dir="ltr"
             lang="en"
-            className={`whitespace-pre-line leading-relaxed ${
-              showOriginal ? 'border-t border-[#2A2622]/70 pt-2.5 text-sm text-[#D6CEC2]' : 'text-base text-[#F4EFE6]'
+            className={`shayari-editorial whitespace-pre-line leading-[1.7] ${
+              showOriginal ? 'border-t border-[#292520]/80 pt-2.5 text-[0.97rem] italic text-[#CFC6B8]' : 'text-[1.06rem] text-[#F2ECE1]'
             }`}
           >
             {renderedHinglish}
@@ -167,7 +167,7 @@ export function ShayariBlock({ item, onCopied }: ShayariBlockProps) {
         )}
 
         {!showOriginal && !showHinglish && (
-          <p className="text-base leading-relaxed text-[#F4EFE6]">{item.title}</p>
+          <p className="shayari-editorial text-[1.06rem] leading-[1.7] text-[#F2ECE1]">{item.title}</p>
         )}
       </div>
 
@@ -175,7 +175,7 @@ export function ShayariBlock({ item, onCopied }: ShayariBlockProps) {
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          className="mt-2 inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#F59E0B] hover:underline"
+          className="mt-2 inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#E5A952] hover:underline"
         >
           {expanded ? (
             <>

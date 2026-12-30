@@ -22,22 +22,22 @@ export function Header({
   onGoHome,
 }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-30 h-[52px] border-b border-[#2A2622] bg-[#0E0D0C]/95 backdrop-blur-md">
+    <header className="sticky top-0 z-30 h-[54px] border-b border-[#292520] bg-[#0E0D0C]/92 backdrop-blur-md">
       <div className="mx-auto flex h-full max-w-5xl items-center justify-between gap-2 px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={onGoHome}
-            className="flex min-h-[44px] items-center gap-2 rounded-lg pr-1 text-left focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
+            className="flex min-h-[44px] items-center gap-2.5 rounded-lg pr-1 text-left transition-transform active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[#E5A952]"
             aria-label="Mehfil Home"
           >
             <span
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#F59E0B]/40 bg-[#181614] text-sm font-bold text-[#F59E0B]"
+              className="font-editorial flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#E5A952]/35 bg-[#161412] text-base font-medium text-[#E5A952]"
               aria-hidden="true"
             >
               M
             </span>
-            <span className="truncate text-base font-bold tracking-tight text-[#F4EFE6]">
+            <span className="font-editorial truncate text-[1.35rem] font-medium leading-none tracking-[-0.01em] text-[#F2ECE1]">
               Mehfil
             </span>
           </button>
@@ -45,7 +45,7 @@ export function Header({
           {!isOnline && (
             <span
               data-testid="offline-status-pill"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#2DD4BF]/35 bg-[#132423] px-2.5 py-1 text-xs font-medium text-[#2DD4BF]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#4ECDC4]/35 bg-[#112221] px-2.5 py-1 text-xs font-medium text-[#4ECDC4]"
             >
               <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">
@@ -55,7 +55,7 @@ export function Header({
           )}
 
           {isOnline && (isSyncing || pendingShareCount > 0) && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-2.5 py-1 text-xs font-medium text-[#F59E0B]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5A952]/30 bg-[#E5A952]/10 px-2.5 py-1 text-xs font-medium text-[#E5A952]">
               <RefreshCw
                 className={`h-3 w-3 shrink-0 ${isSyncing ? 'animate-spin' : ''}`}
                 aria-hidden="true"
@@ -75,10 +75,10 @@ export function Header({
             onClick={onToggleXray}
             aria-pressed={xrayEnabled}
             aria-label="Toggle DB X-Ray Inspector"
-            className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+            className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
               xrayEnabled
-                ? 'border-[#2DD4BF]/60 bg-[#2DD4BF]/15 text-[#2DD4BF]'
-                : 'border-[#2A2622] bg-[#181614] text-[#A8A095] hover:border-[#3A3530] hover:text-[#F4EFE6]'
+                ? 'border-[#4ECDC4]/55 bg-[#4ECDC4]/14 text-[#4ECDC4]'
+                : 'border-[#292520] bg-[#161412] text-[#A69D90] hover:border-[#3A342D] hover:text-[#F2ECE1]'
             }`}
           >
             <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -89,7 +89,7 @@ export function Header({
             type="button"
             onClick={onQuickCapture}
             aria-label="Quick Capture"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#F59E0B] transition-colors hover:bg-[#F59E0B]/25"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-[#E5A952]/38 bg-[#E5A952]/12 text-[#E5A952] transition-all hover:bg-[#E5A952]/20 active:scale-[0.96]"
           >
             <Plus className="h-5 w-5" aria-hidden="true" />
           </button>

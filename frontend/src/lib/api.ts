@@ -22,6 +22,7 @@ import type {
   TextIngestResponse,
   UploadIngestResponse,
   UrlIngestResponse,
+  VaultSortMode,
   WatchInboxScanResponse,
 } from '../types/api';
 
@@ -122,6 +123,7 @@ export interface SearchVaultParams {
   chip?: FilterChipKey;
   categories?: string;
   favoritesOnly?: boolean;
+  sort?: VaultSortMode;
   limit?: number;
   offset?: number;
   signal?: AbortSignal;
@@ -139,6 +141,7 @@ export async function searchVault(params: SearchVaultParams = {}): Promise<Searc
 
   if (categories) qs.set('categories', categories);
   if (favoritesOnly) qs.set('favorites_only', 'true');
+  if (params.sort && params.sort !== 'recent') qs.set('sort', params.sort);
   qs.set('limit', String(params.limit ?? 24));
   qs.set('offset', String(params.offset ?? 0));
 

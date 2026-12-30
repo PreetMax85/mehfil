@@ -1,8 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bookmark, Flame, Inbox, Loader2 } from 'lucide-react';
-import type { FilterChipKey, ItemCard, SearchResponse, SearchResultRow } from './types/api';
+import type {
+  FilterChipKey,
+  ItemCard,
+  SearchResponse,
+  SearchResultRow,
+  VaultSortMode,
+} from './types/api';
 import { NetworkOfflineError, searchVault, toggleFavorite, togglePinOffline } from './lib/api';
+import {
+  addMoodSpace,
+  isSameMoodSpace,
+  loadMoodSpaces,
+  removeMoodSpace,
+  type MoodSpace,
+} from './lib/moodSpaces';
 import { searchPocketDeckOffline } from './lib/pocketDeckDb';
+import { scrollToTopAndFocus } from './lib/scrollFocus';
 import { MediaPlaybackProvider } from './context/MediaPlaybackContext';
 import { OfflineProvider, useOffline } from './context/OfflineContext';
 import { Header } from './components/Header';
@@ -57,10 +71,15 @@ function MehfilShell() {
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [activeChip, setActiveChip] = useState<FilterChipKey>('all');
+  const [sortMode, setSortMode] = useState<VaultSortMode>('recent');
+  const [shuffleNonce, setShuffleNonce] = useState(0);
+  const [moodSpaces, setMoodSpaces] = useState<MoodSpace[]>(loadMoodSpaces);
   const [searchResponse, setSearchResponse] = useState<SearchResponse | null>(null);
   const [rows, setRows] = useState<SearchResultRow[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [usingOfflineFallback, setUsingOfflineFallback] = useState(false);
+
+  const vaultSearchInputRef = useRef<HTMLInputElement | null>(null);
 
   // More Like This drawer
   const [similarSource, setSimilarSource] = useState<ItemCard | null>(null);
@@ -84,10 +103,19 @@ function MehfilShell() {
       try {
         const localResults = await searchPocketDeckOffline(debouncedQuery, activeChip);
         if (cancelled) return;
+        const ordered = [...localResults];
+        if (sortMode === 'most_shared') {
+          ordered.sort((a, b) => (b.item.share_count ?? 0) - (a.item.share_count ?? 0));
+        } else if (sortMode === 'random') {
+          for (let i = ordered.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
+          }
+        }
         setUsingOfflineFallback(true);
         setSearchResponse(null);
         setRows(
-          localResults.map((entry) => ({
+          ordered.map((entry) => ({
             item: entry.item,
             xray: {
               rrf_score: entry.score,
@@ -126,6 +154,7 @@ function MehfilShell() {
     void searchVault({
       q: debouncedQuery,
       chip: activeChip,
+      sort: sortMode,
       limit: 24,
       offset: 0,
       signal: controller.signal,
@@ -151,7 +180,82 @@ function MehfilShell() {
       cancelled = true;
       controller.abort();
     };
-  }, [debouncedQuery, activeChip, isOnline, activeTab, isShareTargetRoute, markOffline, markOnline]);
+  }, [
+    debouncedQuery,
+    activeChip,
+    sortMode,
+    shuffleNonce,
+    isOnline,
+    activeTab,
+    isShareTargetRoute,
+    markOffline,
+    markOnline,
+  ]);
+
+  const activeSpace = useMemo(
+    () =>
+      moodSpaces.find((space) =>
+        isSameMoodSpace(space, { query, chip: activeChip, sort: sortMode })
+      ) ?? null,
+    [moodSpaces, query, activeChip, sortMode]
+  );
+
+  const canPinSpace = Boolean(query.trim() || activeChip !== 'all' || sortMode !== 'recent');
+
+  const handleSortChange = useCallback((nextSort: VaultSortMode) => {
+    setSortMode(nextSort);
+  }, []);
+
+  const handleSurprise = useCallback(() => {
+    setSortMode('random');
+    setShuffleNonce((n) => n + 1);
+  }, []);
+
+  const handlePinSpace = useCallback(() => {
+    const { spaces, added } = addMoodSpace(moodSpaces, {
+      query,
+      chip: activeChip,
+      sort: sortMode,
+    });
+    if (added) {
+      setMoodSpaces(spaces);
+      showToast(`Pinned space "${added.label}"`, 'success');
+    }
+  }, [moodSpaces, query, activeChip, sortMode, showToast]);
+
+  const handleSelectSpace = useCallback((space: MoodSpace) => {
+    setQuery(space.query);
+    setDebouncedQuery(space.query);
+    setActiveChip(space.chip);
+    setSortMode(space.sort);
+    if (space.sort === 'random') {
+      setShuffleNonce((n) => n + 1);
+    }
+  }, []);
+
+  const handleRemoveSpace = useCallback(
+    (id: string) => {
+      setMoodSpaces((prev) => removeMoodSpace(prev, id));
+      showToast('Removed space', 'info');
+    },
+    [showToast]
+  );
+
+  const handleItemShared = useCallback((itemId: string) => {
+    setRows((prev) =>
+      prev.map((row) =>
+        row.item.id === itemId
+          ? {
+              ...row,
+              item: {
+                ...row.item,
+                share_count: (row.item.share_count ?? 0) + 1,
+              },
+            }
+          : row
+      )
+    );
+  }, []);
 
   const handleToggleXray = useCallback(() => {
     setXrayEnabled((prev) => {
@@ -241,7 +345,7 @@ function MehfilShell() {
   ).length;
 
   return (
-    <div className="min-h-dvh bg-[#0E0D0C] text-[#F4EFE6]">
+    <div className="min-h-dvh text-[#F2ECE1]">
       <Header
         isOnline={isOnline}
         isSyncing={isSyncing}
@@ -276,6 +380,18 @@ function MehfilShell() {
                   activeChip={activeChip}
                   onChipChange={setActiveChip}
                   isLoading={isSearching}
+                  inputRef={vaultSearchInputRef}
+                  sortMode={sortMode}
+                  onSortChange={handleSortChange}
+                  onSurprise={handleSurprise}
+                  isSurpriseActive={sortMode === 'random'}
+                  canPinSpace={canPinSpace}
+                  isCurrentSpacePinned={Boolean(activeSpace)}
+                  onPinSpace={handlePinSpace}
+                  moodSpaces={moodSpaces}
+                  activeSpaceId={activeSpace?.id ?? null}
+                  onSelectSpace={handleSelectSpace}
+                  onRemoveSpace={handleRemoveSpace}
                 />
 
                 <div className="mx-auto max-w-5xl space-y-3.5 px-3 pt-3 sm:px-4">
@@ -284,20 +400,20 @@ function MehfilShell() {
                   )}
 
                   {usingOfflineFallback && (
-                    <div className="rounded-xl border border-[#2DD4BF]/30 bg-[#101C1B] px-3.5 py-2 text-xs text-[#CCFBF1]">
+                    <div className="rounded-xl border border-[#4ECDC4]/30 bg-[#101B1A] px-3.5 py-2 text-xs text-[#D1F5F2]">
                       Showing cached Pocket Deck items (offline Hinglish search active).
                     </div>
                   )}
 
                   {isSearching && rows.length === 0 ? (
-                    <div className="flex items-center justify-center gap-2 py-16 text-sm text-[#A8A095]">
-                      <Loader2 className="h-5 w-5 animate-spin text-[#F59E0B]" aria-hidden="true" />
+                    <div className="flex items-center justify-center gap-2 py-16 text-sm text-[#A69D90]">
+                      <Loader2 className="h-5 w-5 animate-spin text-[#E5A952]" aria-hidden="true" />
                       <span>Searching Mehfil…</span>
                     </div>
                   ) : rows.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-[#2A2622] bg-[#181614]/60 p-8 text-center">
-                      <p className="text-sm font-medium text-[#F4EFE6]">No matching items found</p>
-                      <p className="mt-1 text-xs text-[#A8A095]">
+                    <div className="rounded-2xl border border-dashed border-[#292520] bg-[#161412]/60 p-8 text-center">
+                      <p className="text-sm font-medium text-[#F2ECE1]">No matching items found</p>
+                      <p className="mt-1 text-xs text-[#A69D90]">
                         Try another Hinglish mood, switch filter chips, or capture something new
                         with +.
                       </p>
@@ -315,6 +431,7 @@ function MehfilShell() {
                           blobVersion={blobVersion}
                           onToggleFavorite={(it) => void handleToggleFavorite(it)}
                           onOpenSimilar={setSimilarSource}
+                          onShared={handleItemShared}
                         />
                       ))}
                     </div>
@@ -346,7 +463,7 @@ function MehfilShell() {
           {/* Compact 3-Tab Mobile Bottom Nav */}
           <nav
             aria-label="Primary navigation"
-            className="bottom-nav-safe fixed inset-x-0 bottom-0 z-30 border-t border-[#2A2622] bg-[#181614]/95 backdrop-blur-md"
+            className="bottom-nav-safe fixed inset-x-0 bottom-0 z-30 border-t border-[#292520] bg-[#161412]/94 backdrop-blur-md"
           >
             <div className="mx-auto grid max-w-lg grid-cols-3">
               {(
@@ -362,9 +479,16 @@ function MehfilShell() {
                     key={id}
                     type="button"
                     aria-current={active ? 'page' : undefined}
-                    onClick={() => setActiveTab(id)}
-                    className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
-                      active ? 'text-[#F59E0B]' : 'text-[#A8A095] hover:text-[#F4EFE6]'
+                    title={id === 'vault' && active ? 'Tap again to search' : undefined}
+                    onClick={() => {
+                      if (id === 'vault' && activeTab === 'vault') {
+                        void scrollToTopAndFocus(vaultSearchInputRef.current);
+                      } else {
+                        setActiveTab(id);
+                      }
+                    }}
+                    className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-all active:scale-[0.96] ${
+                      active ? 'text-[#E5A952]' : 'text-[#A69D90] hover:text-[#F2ECE1]'
                     }`}
                   >
                     <Icon className="h-5 w-5" aria-hidden="true" />

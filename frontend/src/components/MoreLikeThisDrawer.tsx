@@ -214,39 +214,39 @@ export function MoreLikeThisDrawer({
       {...({ closedby: 'any' } as Record<string, string>)}
       aria-labelledby={titleId}
       data-testid="more-like-this-dialog"
-      className="fixed inset-x-0 bottom-0 m-0 mt-auto max-h-[84dvh] w-full max-w-2xl rounded-t-2xl border border-[#2A2622] bg-[#181614] p-0 text-[#F4EFE6] shadow-2xl sm:inset-0 sm:m-auto sm:rounded-2xl"
+      className="fixed inset-x-0 bottom-0 m-0 mt-auto max-h-[84dvh] w-full max-w-2xl rounded-t-2xl border border-[#292520] bg-[#161412] p-0 text-[#F2ECE1] shadow-2xl sm:inset-0 sm:m-auto sm:rounded-2xl"
     >
       {sourceItem && (
         <div className="flex max-h-[84dvh] flex-col">
           {/* Drawer Header */}
-          <div className="flex items-center justify-between gap-3 border-b border-[#2A2622] px-4 py-3">
+          <div className="flex items-center justify-between gap-3 border-b border-[#292520] px-4 py-3">
             <div className="min-w-0">
               <h2
                 id={titleId}
-                className="flex items-center gap-1.5 text-base font-bold text-[#F4EFE6]"
+                className="flex items-center gap-1.5 text-base font-bold text-[#F2ECE1]"
               >
-                <Sparkles className="h-4 w-4 shrink-0 text-[#F59E0B]" aria-hidden="true" />
+                <Sparkles className="h-4 w-4 shrink-0 text-[#E5A952]" aria-hidden="true" />
                 <span>More Like This</span>
               </h2>
-              <p className="truncate text-xs text-[#A8A095]">Based on: {sourceItem.title}</p>
+              <p className="truncate text-xs text-[#A69D90]">Based on: {sourceItem.title}</p>
             </div>
 
             <button
               type="button"
               onClick={() => dialogRef.current?.close()}
               aria-label="Close More Like This drawer"
-              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border border-[#2A2622] bg-[#211E1B] text-[#A8A095] hover:text-[#F4EFE6]"
+              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border border-[#292520] bg-[#1F1C18] text-[#A69D90] hover:text-[#F2ECE1]"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
 
           {/* Segmented Tabs */}
-          <div className="flex items-center justify-between gap-2 border-b border-[#2A2622]/70 px-4 py-2.5">
+          <div className="flex items-center justify-between gap-2 border-b border-[#292520]/70 px-4 py-2.5">
             <div
               role="tablist"
               aria-label="Similarity source"
-              className="inline-flex rounded-full border border-[#2A2622] bg-[#0E0D0C] p-1"
+              className="inline-flex rounded-full border border-[#292520] bg-[#0E0D0C] p-1"
             >
               <button
                 type="button"
@@ -255,8 +255,8 @@ export function MoreLikeThisDrawer({
                 onClick={() => setTab('vault')}
                 className={`min-h-[38px] rounded-full px-3.5 text-xs font-semibold transition-colors ${
                   tab === 'vault'
-                    ? 'bg-[#F59E0B] text-[#0E0D0C]'
-                    : 'text-[#A8A095] hover:text-[#F4EFE6]'
+                    ? 'bg-[#E5A952] text-[#0E0D0C]'
+                    : 'text-[#A69D90] hover:text-[#F2ECE1]'
                 }`}
               >
                 In Your Vault
@@ -268,8 +268,8 @@ export function MoreLikeThisDrawer({
                 onClick={() => setTab('discover')}
                 className={`min-h-[38px] rounded-full px-3.5 text-xs font-semibold transition-colors ${
                   tab === 'discover'
-                    ? 'bg-[#F59E0B] text-[#0E0D0C]'
-                    : 'text-[#A8A095] hover:text-[#F4EFE6]'
+                    ? 'bg-[#E5A952] text-[#0E0D0C]'
+                    : 'text-[#A69D90] hover:text-[#F2ECE1]'
                 }`}
               >
                 Discover (Giphy)
@@ -277,7 +277,7 @@ export function MoreLikeThisDrawer({
             </div>
 
             {tab === 'vault' && vaultLatencyMs != null && (
-              <span className="font-mono text-[11px] text-[#2DD4BF]">
+              <span className="font-mono text-[11px] text-[#4ECDC4]">
                 pgvector {vaultLatencyMs.toFixed(1)} ms
               </span>
             )}
@@ -288,20 +288,20 @@ export function MoreLikeThisDrawer({
             {tab === 'vault' && (
               <div className="space-y-3">
                 {vaultLoading && (
-                  <div className="flex items-center justify-center gap-2 py-10 text-sm text-[#A8A095]">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#F59E0B]" aria-hidden="true" />
+                  <div className="flex items-center justify-center gap-2 py-10 text-sm text-[#A69D90]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[#E5A952]" aria-hidden="true" />
                     <span>Finding closest pgvector matches…</span>
                   </div>
                 )}
 
                 {!vaultLoading && vaultError && (
-                  <p className="rounded-xl border border-[#2A2622] bg-[#211E1B] p-4 text-sm text-[#A8A095]">
+                  <p className="rounded-xl border border-[#292520] bg-[#1F1C18] p-4 text-sm text-[#A69D90]">
                     {vaultError}
                   </p>
                 )}
 
                 {!vaultLoading && !vaultError && vaultItems.length === 0 && (
-                  <p className="rounded-xl border border-[#2A2622] bg-[#211E1B] p-4 text-sm text-[#A8A095]">
+                  <p className="rounded-xl border border-[#292520] bg-[#1F1C18] p-4 text-sm text-[#A69D90]">
                     No similar items in your vault yet.
                   </p>
                 )}
@@ -311,7 +311,7 @@ export function MoreLikeThisDrawer({
                     {vaultItems.map(({ item, similarity }) => (
                       <div key={item.id} className="space-y-1.5">
                         <div className="flex items-center justify-between px-1">
-                          <span className="rounded-full bg-[#2DD4BF]/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#2DD4BF]">
+                          <span className="rounded-full bg-[#4ECDC4]/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#4ECDC4]">
                             {Math.round(similarity * 100)}% match
                           </span>
                         </div>
@@ -334,14 +334,14 @@ export function MoreLikeThisDrawer({
             {tab === 'discover' && (
               <div className="space-y-3">
                 {discoverLoading && (
-                  <div className="flex items-center justify-center gap-2 py-10 text-sm text-[#A8A095]">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#F59E0B]" aria-hidden="true" />
+                  <div className="flex items-center justify-center gap-2 py-10 text-sm text-[#A69D90]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[#E5A952]" aria-hidden="true" />
                     <span>Searching discovery matches…</span>
                   </div>
                 )}
 
                 {!discoverLoading && discoverError && (
-                  <p className="rounded-xl border border-[#2A2622] bg-[#211E1B] p-4 text-sm text-[#A8A095]">
+                  <p className="rounded-xl border border-[#292520] bg-[#1F1C18] p-4 text-sm text-[#A69D90]">
                     {discoverError}
                   </p>
                 )}
@@ -351,7 +351,7 @@ export function MoreLikeThisDrawer({
                     {!discoverData.giphy_enabled && (
                       <div
                         data-testid="giphy-fallback-note"
-                        className="rounded-xl border border-[#2DD4BF]/30 bg-[#101C1B] px-3.5 py-2.5 text-xs text-[#CCFBF1]"
+                        className="rounded-xl border border-[#4ECDC4]/30 bg-[#101B1A] px-3.5 py-2.5 text-xs text-[#D1F5F2]"
                       >
                         {discoverData.fallback_reason ||
                           'Giphy API key not configured — showing vault pgvector matches'}
@@ -366,7 +366,7 @@ export function MoreLikeThisDrawer({
                           return (
                             <div
                               key={ext.giphy_id}
-                              className="overflow-hidden rounded-xl border border-[#2A2622] bg-[#141210]"
+                              className="overflow-hidden rounded-xl border border-[#292520] bg-[#12100E]"
                             >
                               <img
                                 src={ext.preview_url}
@@ -375,7 +375,7 @@ export function MoreLikeThisDrawer({
                                 className="h-44 w-full bg-[#0E0D0C] object-contain"
                               />
                               <div className="space-y-2 p-2.5">
-                                <p className="truncate text-xs font-semibold text-[#F4EFE6]">
+                                <p className="truncate text-xs font-semibold text-[#F2ECE1]">
                                   {ext.title}
                                 </p>
                                 <div className="flex items-center gap-2">
@@ -383,7 +383,7 @@ export function MoreLikeThisDrawer({
                                     type="button"
                                     disabled={isSaving || isSaved}
                                     onClick={() => void handleSaveExternalGiphy(ext)}
-                                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#F59E0B] px-3 text-xs font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:opacity-70"
+                                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#E5A952] px-3 text-xs font-semibold text-[#0E0D0C] hover:bg-[#D4943A] disabled:opacity-70"
                                   >
                                     {isSaving ? (
                                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -399,7 +399,7 @@ export function MoreLikeThisDrawer({
                                     target="_blank"
                                     rel="noreferrer"
                                     aria-label={`Open ${ext.title} on Giphy`}
-                                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#2A2622] bg-[#211E1B] text-[#A8A095] hover:text-[#F4EFE6]"
+                                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#292520] bg-[#1F1C18] text-[#A69D90] hover:text-[#F2ECE1]"
                                   >
                                     <ExternalLink className="h-4 w-4" aria-hidden="true" />
                                   </a>
@@ -416,7 +416,7 @@ export function MoreLikeThisDrawer({
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                           {discoverData.internal_items.map(({ item, similarity }) => (
                             <div key={item.id} className="space-y-1.5">
-                              <span className="inline-block rounded-full bg-[#2DD4BF]/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#2DD4BF]">
+                              <span className="inline-block rounded-full bg-[#4ECDC4]/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#4ECDC4]">
                                 {Math.round(similarity * 100)}% match
                               </span>
                               <MediaCard

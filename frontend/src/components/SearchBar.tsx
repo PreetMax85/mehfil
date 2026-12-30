@@ -1,6 +1,7 @@
 import { useRef } from 'react';
-import { Search, X } from 'lucide-react';
-import type { FilterChipKey } from '../types/api';
+import { Dices, Pin, Search, Sparkles, TrendingUp, X } from 'lucide-react';
+import type { FilterChipKey, VaultSortMode } from '../types/api';
+import type { MoodSpace } from '../lib/moodSpaces';
 
 export interface FilterChipOption {
   key: FilterChipKey;
@@ -24,6 +25,18 @@ interface SearchBarProps {
   onChipChange: (chip: FilterChipKey) => void;
   placeholder?: string;
   isLoading?: boolean;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
+  sortMode?: VaultSortMode;
+  onSortChange?: (sort: VaultSortMode) => void;
+  onSurprise?: () => void;
+  isSurpriseActive?: boolean;
+  canPinSpace?: boolean;
+  isCurrentSpacePinned?: boolean;
+  onPinSpace?: () => void;
+  moodSpaces?: MoodSpace[];
+  activeSpaceId?: string | null;
+  onSelectSpace?: (space: MoodSpace) => void;
+  onRemoveSpace?: (id: string) => void;
 }
 
 export function SearchBar({
@@ -33,8 +46,21 @@ export function SearchBar({
   onChipChange,
   placeholder = 'Search "pyaar", "2am rain", "awkward"...',
   isLoading = false,
+  inputRef: externalInputRef,
+  sortMode = 'recent',
+  onSortChange,
+  onSurprise,
+  isSurpriseActive = false,
+  canPinSpace = false,
+  isCurrentSpacePinned = false,
+  onPinSpace,
+  moodSpaces = [],
+  activeSpaceId = null,
+  onSelectSpace,
+  onRemoveSpace,
 }: SearchBarProps) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const internalRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = externalInputRef ?? internalRef;
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
@@ -48,13 +74,15 @@ export function SearchBar({
     inputRef.current?.focus();
   };
 
+  const showUtilityRow = Boolean(onSortChange || onSurprise);
+
   return (
-    <div className="sticky top-[52px] z-20 border-b border-[#2A2622]/80 bg-[#0E0D0C]/95 pb-2.5 pt-2.5 backdrop-blur-md">
+    <div className="sticky top-[54px] z-20 border-b border-[#292520]/85 bg-[#0E0D0C]/92 pb-2.5 pt-2.5 backdrop-blur-md">
       <div className="mx-auto max-w-5xl space-y-2.5 px-3 sm:px-4">
         <div className="relative flex items-center">
           <Search
             className={`pointer-events-none absolute left-3.5 h-4 w-4 ${
-              isLoading ? 'animate-pulse text-[#F59E0B]' : 'text-[#A8A095]'
+              isLoading ? 'animate-pulse text-[#E5A952]' : 'text-[#A69D90]'
             }`}
             aria-hidden="true"
           />
@@ -68,14 +96,14 @@ export function SearchBar({
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             aria-label="Search vault"
-            className="min-h-[48px] w-full rounded-full border border-[#2A2622] bg-[#181614] py-2.5 pl-10 pr-12 text-sm text-[#F4EFE6] placeholder:text-[#A8A095] focus:border-[#F59E0B] focus:outline-none"
+            className="min-h-[48px] w-full rounded-full border border-[#292520] bg-[#161412] py-2.5 pl-10 pr-12 text-sm text-[#F2ECE1] placeholder:text-[#A69D90] transition-colors focus:border-[#E5A952]/75 focus:outline-none"
           />
           {value.length > 0 && (
             <button
               type="button"
               onClick={handleClear}
               aria-label="Clear search"
-              className="absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[#A8A095] transition-colors hover:text-[#F4EFE6]"
+              className="absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[#A69D90] transition-colors hover:text-[#F2ECE1]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -95,10 +123,10 @@ export function SearchBar({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onChipChange(chip.key)}
-                className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-all active:scale-[0.97] ${
                   isActive
-                    ? 'border-[#F59E0B] bg-[#F59E0B] text-[#0E0D0C]'
-                    : 'border-[#2A2622] bg-[#181614] text-[#F4EFE6] hover:border-[#3A3530] hover:bg-[#211E1B]'
+                    ? 'border-[#E5A952] bg-[#E5A952] text-[#0E0D0C]'
+                    : 'border-[#292520] bg-[#161412] text-[#F2ECE1] hover:border-[#3A342D] hover:bg-[#1F1C18]'
                 }`}
               >
                 {chip.label}
@@ -106,6 +134,113 @@ export function SearchBar({
             );
           })}
         </div>
+
+        {showUtilityRow && (
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+            {onSortChange && (
+              <div
+                role="group"
+                aria-label="Sort vault"
+                className="inline-flex shrink-0 items-center rounded-full border border-[#292520] bg-[#161412] p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={sortMode === 'recent'}
+                  onClick={() => onSortChange('recent')}
+                  className={`min-h-[34px] rounded-full px-3 text-xs font-medium transition-colors ${
+                    sortMode === 'recent'
+                      ? 'bg-[#292520] text-[#F2ECE1]'
+                      : 'text-[#A69D90] hover:text-[#F2ECE1]'
+                  }`}
+                >
+                  Recent
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={sortMode === 'most_shared'}
+                  onClick={() => onSortChange('most_shared')}
+                  className={`inline-flex min-h-[34px] items-center gap-1 rounded-full px-3 text-xs font-medium transition-colors ${
+                    sortMode === 'most_shared'
+                      ? 'bg-[#292520] text-[#E5A952]'
+                      : 'text-[#A69D90] hover:text-[#F2ECE1]'
+                  }`}
+                >
+                  <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Top Shared</span>
+                </button>
+              </div>
+            )}
+
+            {onSurprise && (
+              <button
+                type="button"
+                aria-pressed={isSurpriseActive}
+                onClick={onSurprise}
+                className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-all active:scale-[0.97] ${
+                  isSurpriseActive
+                    ? 'border-[#E5A952]/65 bg-[#E5A952]/14 text-[#E5A952]'
+                    : 'border-[#292520] bg-[#161412] text-[#A69D90] hover:border-[#3A342D] hover:text-[#F2ECE1]'
+                }`}
+              >
+                <Dices className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Surprise</span>
+              </button>
+            )}
+
+            {onPinSpace && canPinSpace && !isCurrentSpacePinned && (
+              <button
+                type="button"
+                onClick={onPinSpace}
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-dashed border-[#E5A952]/45 bg-[#E5A952]/8 px-3 text-xs font-medium text-[#E5A952] transition-all hover:bg-[#E5A952]/16 active:scale-[0.97]"
+              >
+                <Pin className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Pin Space</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {moodSpaces.length > 0 && onSelectSpace && (
+          <div
+            role="group"
+            aria-label="Pinned mood spaces"
+            className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]"
+          >
+            {moodSpaces.map((space) => {
+              const active = activeSpaceId === space.id;
+              return (
+                <div
+                  key={space.id}
+                  className={`inline-flex shrink-0 items-center rounded-full border pl-2.5 pr-1 transition-colors ${
+                    active
+                      ? 'border-[#E5A952]/55 bg-[#E5A952]/14 text-[#F2ECE1]'
+                      : 'border-[#292520] bg-[#141210] text-[#CFC6B8]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onSelectSpace(space)}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 pr-1 text-xs font-medium"
+                  >
+                    <Sparkles className="h-3 w-3 text-[#E5A952]" aria-hidden="true" />
+                    <span>{space.label}</span>
+                  </button>
+                  {onRemoveSpace && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveSpace(space.id)}
+                      aria-label={`Remove mood space ${space.label}`}
+                      className="flex h-[28px] w-[28px] items-center justify-center rounded-full text-[#A69D90] hover:bg-[#292520] hover:text-[#F2ECE1]"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
