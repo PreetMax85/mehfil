@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bookmark, Flame, Inbox, Loader2 } from 'lucide-react';
+import { Bookmark, Flame, Inbox, Loader2, X } from 'lucide-react';
 import type {
   FilterChipKey,
   ItemCard,
@@ -7,7 +7,14 @@ import type {
   SearchResultRow,
   VaultSortMode,
 } from './types/api';
-import { NetworkOfflineError, searchVault, toggleFavorite, togglePinOffline } from './lib/api';
+import {
+  deleteItem,
+  getTrendingDrops,
+  NetworkOfflineError,
+  searchVault,
+  toggleFavorite,
+  togglePinOffline,
+} from './lib/api';
 import {
   addMoodSpace,
   isSameMoodSpace,
@@ -15,7 +22,7 @@ import {
   removeMoodSpace,
   type MoodSpace,
 } from './lib/moodSpaces';
-import { searchPocketDeckOffline } from './lib/pocketDeckDb';
+import { searchOfflineVault } from './lib/pocketDeckDb';
 import { scrollToTopAndFocus } from './lib/scrollFocus';
 import { MediaPlaybackProvider } from './context/MediaPlaybackContext';
 import { OfflineProvider, useOffline } from './context/OfflineContext';
@@ -48,6 +55,8 @@ function MehfilShell() {
     markOffline,
     markOnline,
     pocketItems,
+    vaultCacheCount,
+    vaultReadyShareCount,
     cachedItemIds,
     cachingItemIds,
     pendingShareCount,
@@ -55,6 +64,7 @@ function MehfilShell() {
     blobVersion,
     pinItemToPocket,
     unpinItemFromPocket,
+    refreshPocketState,
   } = useOffline();
 
   const [isShareTargetRoute, setIsShareTargetRoute] = useState<boolean>(
@@ -66,6 +76,8 @@ function MehfilShell() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('vault');
   const [xrayEnabled, setXrayEnabled] = useState<boolean>(readInitialXray);
+  const [pendingTrendingCount, setPendingTrendingCount] = useState<number>(0);
+  const [trendingBannerDismissed, setTrendingBannerDismissed] = useState(false);
 
   // Vault Search state
   const [query, setQuery] = useState('');
@@ -76,7 +88,9 @@ function MehfilShell() {
   const [moodSpaces, setMoodSpaces] = useState<MoodSpace[]>(loadMoodSpaces);
   const [searchResponse, setSearchResponse] = useState<SearchResponse | null>(null);
   const [rows, setRows] = useState<SearchResultRow[]>([]);
+  const [totalResults, setTotalResults] = useState<number>(0);
   const [isSearching, setIsSearching] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [usingOfflineFallback, setUsingOfflineFallback] = useState(false);
 
   const vaultSearchInputRef = useRef<HTMLInputElement | null>(null);
@@ -92,7 +106,23 @@ function MehfilShell() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  // Execute live /api/v1/search with AbortController, falling back cleanly to IndexedDB Pocket Deck offline
+  // Silently check pending Weekly Trending Drop count when online on Vault tab
+  useEffect(() => {
+    if (isShareTargetRoute || activeTab !== 'vault' || !isOnline) return;
+    const controller = new AbortController();
+    void getTrendingDrops({ status: 'pending', limit: 1, signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted && typeof res?.pending_count === 'number') {
+          setPendingTrendingCount(res.pending_count);
+        }
+      })
+      .catch(() => {
+        // Non-critical indicator — never disrupt Vault
+      });
+    return () => controller.abort();
+  }, [isShareTargetRoute, activeTab, isOnline]);
+
+  // Execute live /api/v1/search with AbortController, falling back cleanly to IndexedDB offline vault
   useEffect(() => {
     if (isShareTargetRoute || activeTab !== 'vault') return;
 
@@ -101,7 +131,7 @@ function MehfilShell() {
 
     const runOfflineSearch = async () => {
       try {
-        const localResults = await searchPocketDeckOffline(debouncedQuery, activeChip);
+        const localResults = await searchOfflineVault(debouncedQuery, activeChip);
         if (cancelled) return;
         const ordered = [...localResults];
         if (sortMode === 'most_shared') {
@@ -114,6 +144,7 @@ function MehfilShell() {
         }
         setUsingOfflineFallback(true);
         setSearchResponse(null);
+        setTotalResults(ordered.length);
         setRows(
           ordered.map((entry) => ({
             item: entry.item,
@@ -132,6 +163,7 @@ function MehfilShell() {
         if (!cancelled) {
           setUsingOfflineFallback(true);
           setSearchResponse(null);
+          setTotalResults(0);
           setRows([]);
         }
       } finally {
@@ -142,6 +174,7 @@ function MehfilShell() {
     };
 
     setIsSearching(true);
+    setIsLoadingMore(false);
 
     if (!isOnline) {
       void runOfflineSearch();
@@ -164,6 +197,7 @@ function MehfilShell() {
         markOnline();
         setUsingOfflineFallback(false);
         setSearchResponse(res);
+        setTotalResults(res.total);
         setRows(res.results);
         setIsSearching(false);
       })
@@ -191,6 +225,31 @@ function MehfilShell() {
     markOffline,
     markOnline,
   ]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (isLoadingMore || usingOfflineFallback || !isOnline || sortMode === 'random') return;
+    setIsLoadingMore(true);
+    try {
+      const res = await searchVault({
+        q: debouncedQuery,
+        chip: activeChip,
+        sort: sortMode,
+        limit: 24,
+        offset: rows.length,
+      });
+      setSearchResponse(res);
+      setTotalResults(res.total);
+      setRows((prev) => {
+        const seen = new Set(prev.map((r) => r.item.id));
+        const extra = res.results.filter((r) => !seen.has(r.item.id));
+        return [...prev, ...extra];
+      });
+    } catch {
+      showToast('Could not load more items', 'error');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [isLoadingMore, usingOfflineFallback, isOnline, sortMode, debouncedQuery, activeChip, rows.length, showToast]);
 
   const activeSpace = useMemo(
     () =>
@@ -223,15 +282,25 @@ function MehfilShell() {
     }
   }, [moodSpaces, query, activeChip, sortMode, showToast]);
 
-  const handleSelectSpace = useCallback((space: MoodSpace) => {
-    setQuery(space.query);
-    setDebouncedQuery(space.query);
-    setActiveChip(space.chip);
-    setSortMode(space.sort);
-    if (space.sort === 'random') {
-      setShuffleNonce((n) => n + 1);
-    }
-  }, []);
+  const handleSelectSpace = useCallback(
+    (space: MoodSpace) => {
+      if (activeSpace?.id === space.id) {
+        setQuery('');
+        setDebouncedQuery('');
+        setActiveChip('all');
+        setSortMode('recent');
+        return;
+      }
+      setQuery(space.query);
+      setDebouncedQuery(space.query);
+      setActiveChip(space.chip);
+      setSortMode(space.sort);
+      if (space.sort === 'random') {
+        setShuffleNonce((n) => n + 1);
+      }
+    },
+    [activeSpace]
+  );
 
   const handleRemoveSpace = useCallback(
     (id: string) => {
@@ -256,6 +325,28 @@ function MehfilShell() {
       )
     );
   }, []);
+
+  const handleDeleteItem = useCallback(
+    async (item: ItemCard) => {
+      if (!isOnline) {
+        showToast('Connect online to delete items from your vault', 'error');
+        return;
+      }
+      try {
+        await deleteItem(item.id);
+        setRows((prev) => prev.filter((row) => row.item.id !== item.id));
+        setTotalResults((prev) => Math.max(0, prev - 1));
+        setSimilarSource((prev) => (prev && prev.id === item.id ? null : prev));
+        if (cachedItemIds.has(item.id)) {
+          await unpinItemFromPocket(item.id);
+        }
+        showToast('Deleted from Mehfil', 'info');
+      } catch {
+        showToast('Could not delete item', 'error');
+      }
+    },
+    [isOnline, cachedItemIds, unpinItemFromPocket, showToast]
+  );
 
   const handleToggleXray = useCallback(() => {
     setXrayEnabled((prev) => {
@@ -298,7 +389,10 @@ function MehfilShell() {
       if (isOnline) {
         try {
           if (nextFav) {
-            await toggleFavorite(item.id, true);
+            await Promise.all([
+              toggleFavorite(item.id, true),
+              togglePinOffline(item.id, true),
+            ]);
           } else {
             if (item.is_favorite) {
               await toggleFavorite(item.id, false);
@@ -343,6 +437,9 @@ function MehfilShell() {
   const pocketReadyCount = pocketItems.filter(
     (it) => it.blob_cached || it.media_category === 'shayari'
   ).length;
+  const remainingCount = Math.max(0, totalResults - rows.length);
+  const canLoadMore =
+    !usingOfflineFallback && isOnline && sortMode !== 'random' && remainingCount > 0;
 
   return (
     <div className="min-h-dvh text-[#F2ECE1]">
@@ -368,6 +465,7 @@ function MehfilShell() {
           searchParams={shareSearchParams}
           onOpenVault={() => navigateFromShareTarget('vault')}
           onOpenQueue={() => navigateFromShareTarget('import')}
+          onPendingShareAdded={() => void refreshPocketState()}
         />
       ) : (
         <>
@@ -401,9 +499,42 @@ function MehfilShell() {
 
                   {usingOfflineFallback && (
                     <div className="rounded-xl border border-[#4ECDC4]/30 bg-[#101B1A] px-3.5 py-2 text-xs text-[#D1F5F2]">
-                      Showing cached Pocket Deck items (offline Hinglish search active).
+                      {vaultCacheCount > pocketItems.length
+                        ? `Host offline — searching ${vaultCacheCount} synced vault items (${vaultReadyShareCount} ready to share).`
+                        : 'Showing cached Pocket Deck items (offline Hinglish search active).'}
                     </div>
                   )}
+
+                  {!usingOfflineFallback &&
+                    isOnline &&
+                    pendingTrendingCount > 0 &&
+                    !trendingBannerDismissed && (
+                      <div
+                        data-testid="vault-trending-banner"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[#E5A952]/30 bg-[#E5A952]/10 px-3.5 py-2 text-xs text-[#F2ECE1]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('import')}
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-[#E5A952]"
+                        >
+                          <Flame className="h-3.5 w-3.5 shrink-0 text-[#E5A952]" aria-hidden="true" />
+                          <span className="truncate">
+                            {pendingTrendingCount} weekly trending drop
+                            {pendingTrendingCount === 1 ? '' : 's'} ready
+                          </span>
+                          <span className="shrink-0 font-semibold text-[#E5A952]">Review →</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Dismiss weekly trending drop notice"
+                          onClick={() => setTrendingBannerDismissed(true)}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#A69D90] hover:bg-[#1F1C18] hover:text-[#F2ECE1]"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
 
                   {isSearching && rows.length === 0 ? (
                     <div className="flex items-center justify-center gap-2 py-16 text-sm text-[#A69D90]">
@@ -419,22 +550,46 @@ function MehfilShell() {
                       </p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-                      {rows.map(({ item, xray }) => (
-                        <MediaCard
-                          key={item.id}
-                          item={item}
-                          xray={xray}
-                          xrayEnabled={xrayEnabled}
-                          isCachedOffline={cachedItemIds.has(item.id)}
-                          isCachingOffline={cachingItemIds.has(item.id)}
-                          blobVersion={blobVersion}
-                          onToggleFavorite={(it) => void handleToggleFavorite(it)}
-                          onOpenSimilar={setSimilarSource}
-                          onShared={handleItemShared}
-                        />
-                      ))}
-                    </div>
+                    <>
+                      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+                        {rows.map(({ item, xray }) => (
+                          <MediaCard
+                            key={item.id}
+                            item={item}
+                            xray={xray}
+                            xrayEnabled={xrayEnabled}
+                            isCachedOffline={cachedItemIds.has(item.id)}
+                            isCachingOffline={cachingItemIds.has(item.id)}
+                            isOnline={isOnline}
+                            blobVersion={blobVersion}
+                            onToggleFavorite={(it) => void handleToggleFavorite(it)}
+                            onOpenSimilar={setSimilarSource}
+                            onShared={handleItemShared}
+                            onDelete={(it) => void handleDeleteItem(it)}
+                          />
+                        ))}
+                      </div>
+
+                      {canLoadMore && (
+                        <div className="flex justify-center pt-2">
+                          <button
+                            type="button"
+                            disabled={isLoadingMore}
+                            onClick={() => void handleLoadMore()}
+                            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-[#292520] bg-[#161412] px-6 text-xs font-semibold text-[#F2ECE1] transition-colors hover:border-[#E5A952]/55 hover:text-[#E5A952] disabled:opacity-60"
+                          >
+                            {isLoadingMore && (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E5A952]" aria-hidden="true" />
+                            )}
+                            <span>
+                              {isLoadingMore
+                                ? 'Loading more…'
+                                : `Load more (${remainingCount} remaining)`}
+                            </span>
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -444,10 +599,14 @@ function MehfilShell() {
               <PocketDeckView
                 onToggleFavorite={(it) => void handleToggleFavorite(it)}
                 onOpenSimilar={setSimilarSource}
+                onShared={handleItemShared}
+                onDelete={(it) => void handleDeleteItem(it)}
               />
             )}
 
-            {activeTab === 'import' && <ImportQueueView />}
+            {activeTab === 'import' && (
+              <ImportQueueView onTrendingCountChange={setPendingTrendingCount} />
+            )}
           </main>
 
           <MoreLikeThisDrawer
@@ -456,8 +615,11 @@ function MehfilShell() {
             cachedItemIds={cachedItemIds}
             cachingItemIds={cachingItemIds}
             blobVersion={blobVersion}
+            isOnline={isOnline}
             onToggleFavorite={(it) => void handleToggleFavorite(it)}
             onSelectSource={setSimilarSource}
+            onShared={handleItemShared}
+            onDelete={(it) => void handleDeleteItem(it)}
           />
 
           {/* Compact 3-Tab Mobile Bottom Nav */}

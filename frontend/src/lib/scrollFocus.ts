@@ -53,13 +53,14 @@ export async function scrollToTopAndFocus(target: HTMLElement | null): Promise<v
   if (!target) return;
   const reqId = ++scrollRequestId;
 
-  await waitForWindowScrollTop();
-
-  // Suppress focus if a newer scroll-to-focus request superseded this one
-  if (reqId !== scrollRequestId) return;
-
+  // Focus synchronously inside the tap gesture so Android/iOS open the virtual keyboard reliably
   target.focus({ preventScroll: true });
   if (target instanceof HTMLInputElement && target.value.length > 0) {
     target.select();
   }
+
+  await waitForWindowScrollTop();
+
+  // Suppress re-focus if a newer scroll-to-focus request superseded this one
+  if (reqId !== scrollRequestId) return;
 }

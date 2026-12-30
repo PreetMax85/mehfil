@@ -3,7 +3,10 @@ import type { FilterChipKey, ItemCard } from '../types/api';
 import { normalizeHinglish, scoreOfflineMatch } from './hinglishLocal';
 
 export const POCKET_DECK_DB_NAME = 'mehfil_pocket_v1';
-export const POCKET_DECK_DB_VERSION = 1;
+export const POCKET_DECK_DB_VERSION = 2;
+
+export const LIGHTWEIGHT_OFFLINE_MAX_BYTES = 2 * 1024 * 1024;
+export const OFFLINE_VAULT_BUDGET_BYTES = 150 * 1024 * 1024;
 
 export interface PocketDeckItem extends ItemCard {
   pinned_at: string;
@@ -11,14 +14,21 @@ export interface PocketDeckItem extends ItemCard {
   normalized_blob: string;
 }
 
+export interface VaultCacheItem extends ItemCard {
+  synced_at: string;
+  blob_cached: boolean;
+  normalized_blob: string;
+}
+
 export interface PocketMediaBlobRecord {
   item_id: string;
   media_id: string | null;
-  blob: Blob;
+  blob: Blob | null;
   thumb_blob: Blob | null;
   mime_type: string;
   filename: string;
   file_size_bytes: number;
+  thumb_size_bytes?: number;
   cached_at: string;
 }
 
@@ -46,6 +56,14 @@ interface MehfilPocketDBSchema extends DBSchema {
       by_pinned_at: string;
     };
   };
+  vault_cache: {
+    key: string;
+    value: VaultCacheItem;
+    indexes: {
+      by_category: string;
+      by_updated_at: string;
+    };
+  };
   media_blobs: {
     key: string;
     value: PocketMediaBlobRecord;
@@ -66,6 +84,11 @@ export function getPocketDeckDb(): Promise<IDBPDatabase<MehfilPocketDBSchema>> {
           const itemStore = db.createObjectStore('items', { keyPath: 'id' });
           itemStore.createIndex('by_category', 'media_category');
           itemStore.createIndex('by_pinned_at', 'pinned_at');
+        }
+        if (!db.objectStoreNames.contains('vault_cache')) {
+          const vaultStore = db.createObjectStore('vault_cache', { keyPath: 'id' });
+          vaultStore.createIndex('by_category', 'media_category');
+          vaultStore.createIndex('by_updated_at', 'updated_at');
         }
         if (!db.objectStoreNames.contains('media_blobs')) {
           db.createObjectStore('media_blobs', { keyPath: 'item_id' });
@@ -128,12 +151,22 @@ export async function putPocketItem(
 
 export async function putPocketMediaBlob(record: PocketMediaBlobRecord): Promise<void> {
   const db = await getPocketDeckDb();
-  const tx = db.transaction(['media_blobs', 'items'], 'readwrite');
-  await tx.objectStore('media_blobs').put(record);
+  const tx = db.transaction(['media_blobs', 'items', 'vault_cache'], 'readwrite');
+  const toStore: PocketMediaBlobRecord = {
+    ...record,
+    thumb_size_bytes: record.thumb_size_bytes ?? (record.thumb_blob?.size || 0),
+  };
+  await tx.objectStore('media_blobs').put(toStore);
+  const hasMainBlob = Boolean(record.blob);
   const item = await tx.objectStore('items').get(record.item_id);
   if (item) {
-    item.blob_cached = true;
+    item.blob_cached = hasMainBlob || item.media_category === 'shayari';
     await tx.objectStore('items').put(item);
+  }
+  const vaultItem = await tx.objectStore('vault_cache').get(record.item_id);
+  if (vaultItem) {
+    vaultItem.blob_cached = hasMainBlob || vaultItem.media_category === 'shayari';
+    await tx.objectStore('vault_cache').put(vaultItem);
   }
   await tx.done;
 }
@@ -156,21 +189,97 @@ export async function getAllPocketItems(): Promise<PocketDeckItem[]> {
   return items.sort((a, b) => b.pinned_at.localeCompare(a.pinned_at));
 }
 
+export async function getAllVaultCacheItems(): Promise<VaultCacheItem[]> {
+  const db = await getPocketDeckDb();
+  const items = await db.getAll('vault_cache');
+  return items.sort((a, b) =>
+    (b.updated_at || b.created_at || b.synced_at).localeCompare(
+      a.updated_at || a.created_at || a.synced_at
+    )
+  );
+}
+
+export async function replaceVaultCacheItems(
+  items: ItemCard[],
+  syncedAt = new Date().toISOString()
+): Promise<VaultCacheItem[]> {
+  const db = await getPocketDeckDb();
+  const tx = db.transaction(['items', 'vault_cache', 'media_blobs'], 'readwrite');
+  const vaultStore = tx.objectStore('vault_cache');
+  const itemsStore = tx.objectStore('items');
+  const blobsStore = tx.objectStore('media_blobs');
+
+  const existingBlobs = await blobsStore.getAll();
+  const blobByItemId = new Map(existingBlobs.map((b) => [b.item_id, b]));
+  const pinnedIds = new Set(await itemsStore.getAllKeys());
+  const nextVaultIds = new Set(items.map((it) => it.id));
+
+  await vaultStore.clear();
+  const records: VaultCacheItem[] = [];
+  for (const item of items) {
+    const existingBlob = blobByItemId.get(item.id);
+    const hasMainBlob = Boolean(existingBlob?.blob && existingBlob.media_id === item.media_id);
+    const record: VaultCacheItem = {
+      ...item,
+      synced_at: syncedAt,
+      blob_cached: item.media_category === 'shayari' || hasMainBlob,
+      normalized_blob: buildNormalizedItemBlob(item),
+    };
+    await vaultStore.put(record);
+    records.push(record);
+  }
+
+  for (const blobRec of existingBlobs) {
+    if (!pinnedIds.has(blobRec.item_id) && !nextVaultIds.has(blobRec.item_id)) {
+      await blobsStore.delete(blobRec.item_id);
+    }
+  }
+
+  await tx.done;
+  return records;
+}
+
 export async function removePocketItem(itemId: string): Promise<void> {
   const db = await getPocketDeckDb();
-  const tx = db.transaction(['items', 'media_blobs'], 'readwrite');
+  const tx = db.transaction(['items', 'vault_cache', 'media_blobs'], 'readwrite');
   await tx.objectStore('items').delete(itemId);
-  await tx.objectStore('media_blobs').delete(itemId);
+  const vaultItem = await tx.objectStore('vault_cache').get(itemId);
+  if (!vaultItem) {
+    await tx.objectStore('media_blobs').delete(itemId);
+  } else {
+    const existingBlob = await tx.objectStore('media_blobs').get(itemId);
+    const blobSize = existingBlob?.blob?.size ?? existingBlob?.file_size_bytes ?? 0;
+    const isHeavyMedia =
+      blobSize > LIGHTWEIGHT_OFFLINE_MAX_BYTES ||
+      (vaultItem.media_category === 'video_clip' ||
+        vaultItem.media_category === 'bgm_tune' ||
+        vaultItem.media_category === 'voice_clip');
+    if (existingBlob && isHeavyMedia) {
+      if (existingBlob.thumb_blob) {
+        await tx.objectStore('media_blobs').put({
+          ...existingBlob,
+          blob: null,
+          file_size_bytes: 0,
+        });
+      } else {
+        await tx.objectStore('media_blobs').delete(itemId);
+      }
+      vaultItem.blob_cached = vaultItem.media_category === 'shayari';
+      await tx.objectStore('vault_cache').put(vaultItem);
+    }
+  }
   await tx.done;
 }
 
 /**
- * Clears cached Pocket Deck items and media blobs while STRICTLY preserving `pending_shares`.
+ * Clears cached Pocket Deck items, synced vault metadata, and media blobs while
+ * STRICTLY preserving `pending_shares`.
  */
 export async function clearPocketDeck(): Promise<void> {
   const db = await getPocketDeckDb();
-  const tx = db.transaction(['items', 'media_blobs'], 'readwrite');
+  const tx = db.transaction(['items', 'vault_cache', 'media_blobs'], 'readwrite');
   await tx.objectStore('items').clear();
+  await tx.objectStore('vault_cache').clear();
   await tx.objectStore('media_blobs').clear();
   await tx.done;
 }
@@ -179,8 +288,8 @@ export async function getPocketCacheBytes(): Promise<number> {
   const db = await getPocketDeckDb();
   const blobs = await db.getAll('media_blobs');
   return blobs.reduce((total, rec) => {
-    const mainBytes = rec.file_size_bytes || rec.blob?.size || 0;
-    const thumbBytes = rec.thumb_blob?.size || 0;
+    const mainBytes = rec.blob ? rec.file_size_bytes || rec.blob.size || 0 : 0;
+    const thumbBytes = rec.thumb_size_bytes || rec.thumb_blob?.size || 0;
     return total + mainBytes + thumbBytes;
   }, 0);
 }
@@ -209,11 +318,11 @@ export interface OfflineSearchResult {
   score: number;
 }
 
-export async function searchPocketDeckOffline(
+function scoreAndSortOfflineItems(
+  all: PocketDeckItem[],
   query: string,
-  chip: FilterChipKey = 'all'
-): Promise<OfflineSearchResult[]> {
-  const all = await getAllPocketItems();
+  chip: FilterChipKey
+): OfflineSearchResult[] {
   const filtered = all.filter((item) => matchesFilterChip(item, chip));
   const trimmed = query.trim();
 
@@ -236,6 +345,42 @@ export async function searchPocketDeckOffline(
   });
 
   return scored;
+}
+
+export async function searchPocketDeckOffline(
+  query: string,
+  chip: FilterChipKey = 'all'
+): Promise<OfflineSearchResult[]> {
+  const all = await getAllPocketItems();
+  return scoreAndSortOfflineItems(all, query, chip);
+}
+
+/**
+ * Searches the deduplicated union of pinned Pocket Deck items (`items`) and
+ * Laptop-Off synced Vault items (`vault_cache`), preferring the Pocket Deck entry
+ * when an item exists in both stores.
+ */
+export async function searchOfflineVault(
+  query: string,
+  chip: FilterChipKey = 'all'
+): Promise<OfflineSearchResult[]> {
+  const [pinned, synced] = await Promise.all([getAllPocketItems(), getAllVaultCacheItems()]);
+  const merged = new Map<string, PocketDeckItem>();
+  for (const item of pinned) {
+    merged.set(item.id, item);
+  }
+  for (const vItem of synced) {
+    if (!merged.has(vItem.id)) {
+      merged.set(vItem.id, {
+        ...vItem,
+        pinned_at: vItem.updated_at || vItem.created_at || vItem.synced_at,
+      });
+    }
+  }
+  const all = Array.from(merged.values()).sort((a, b) =>
+    b.pinned_at.localeCompare(a.pinned_at)
+  );
+  return scoreAndSortOfflineItems(all, query, chip);
 }
 
 export async function addPendingShare(

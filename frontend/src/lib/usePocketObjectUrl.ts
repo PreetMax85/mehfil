@@ -29,7 +29,10 @@ export function usePocketObjectUrl(
           if (!cancelled) setObjectUrl(null);
           return;
         }
-        const targetBlob = variant === 'thumb' ? record.thumb_blob ?? record.blob : record.blob;
+        const targetBlob =
+          variant === 'thumb'
+            ? record.thumb_blob ?? (record.mime_type?.startsWith('image/') ? record.blob : null)
+            : record.blob;
         if (!targetBlob) {
           setObjectUrl(null);
           return;

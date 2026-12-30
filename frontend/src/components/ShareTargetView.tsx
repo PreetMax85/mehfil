@@ -8,6 +8,7 @@ interface ShareTargetViewProps {
   searchParams: URLSearchParams;
   onOpenVault: () => void;
   onOpenQueue: () => void;
+  onPendingShareAdded?: () => void;
 }
 
 type ShareViewStatus = 'processing' | 'queued' | 'offline_queued' | 'error';
@@ -16,6 +17,7 @@ export function ShareTargetView({
   searchParams,
   onOpenVault,
   onOpenQueue,
+  onPendingShareAdded,
 }: ShareTargetViewProps) {
   const initialStatusParam = searchParams.get('status');
   const sharedUrl = searchParams.get('url') ?? '';
@@ -59,6 +61,7 @@ export function ShareTargetView({
             files: [],
             created_at: new Date().toISOString(),
           });
+          onPendingShareAdded?.();
           if (!cancelled) setStatus('offline_queued');
         } catch {
           if (!cancelled) setStatus('error');

@@ -136,4 +136,39 @@ describe('Offline Pocket Deck End-to-End Lifecycle', () => {
       expect(await getAllPendingShares()).toHaveLength(0);
     });
   });
+
+  it('does not bind a video blob as a thumbnail ObjectURL when thumb_blob is null', async () => {
+    const { putPocketItem, putPocketMediaBlob } = await import('../lib/pocketDeckDb');
+    const videoItem = makeItem({
+      id: 'vid-nothumb-1',
+      title: 'Clip Without Thumb',
+      media_category: 'video_clip',
+      mime_type: 'video/mp4',
+      media_url: '/api/v1/media/med-vid-1',
+      thumbnail_url: null,
+    });
+    await putPocketItem(videoItem, { blobCached: true });
+    await putPocketMediaBlob({
+      item_id: videoItem.id,
+      media_id: 'med-vid-1',
+      blob: new Blob(['fake-mp4'], { type: 'video/mp4' }),
+      thumb_blob: null,
+      mime_type: 'video/mp4',
+      filename: 'clip.mp4',
+      file_size_bytes: 8,
+      cached_at: new Date().toISOString(),
+    });
+
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:should-not-use-for-thumb');
+    const { usePocketObjectUrl } = await import('../lib/usePocketObjectUrl');
+    function Probe() {
+      const thumb = usePocketObjectUrl('vid-nothumb-1', null, 'thumb', 0);
+      return <span data-testid="thumb-url">{thumb ?? 'none'}</span>;
+    }
+    render(<Probe />);
+    await waitFor(() => {
+      expect(screen.getByTestId('thumb-url')).toHaveTextContent('none');
+    });
+    expect(createUrlSpy).not.toHaveBeenCalled();
+  });
 });

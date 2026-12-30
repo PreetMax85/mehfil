@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CloudDownload, HardDrive, RefreshCw, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
 import type { FilterChipKey, ItemCard } from '../types/api';
 import { searchPocketDeckOffline, type PocketDeckItem } from '../lib/pocketDeckDb';
@@ -10,20 +10,31 @@ import { SearchBar } from './SearchBar';
 interface PocketDeckViewProps {
   onToggleFavorite: (item: ItemCard) => void;
   onOpenSimilar: (item: ItemCard) => void;
+  onShared?: (itemId: string) => void;
+  onDelete?: (item: ItemCard) => void;
 }
 
-export function PocketDeckView({ onToggleFavorite, onOpenSimilar }: PocketDeckViewProps) {
+export function PocketDeckView({
+  onToggleFavorite,
+  onOpenSimilar,
+  onShared,
+  onDelete,
+}: PocketDeckViewProps) {
   const {
     isOnline,
     pocketItems,
+    vaultCacheCount,
+    vaultReadyShareCount,
     cachedItemIds,
     cachingItemIds,
     pendingShareCount,
     cacheBytes,
     storageEstimate,
     isSyncing,
+    isSyncingVault,
     blobVersion,
     syncAllFavoritesOffline,
+    syncVaultForOffline,
     clearOfflineCache,
     flushOfflineShares,
   } = useOffline();
@@ -31,6 +42,14 @@ export function PocketDeckView({ onToggleFavorite, onOpenSimilar }: PocketDeckVi
   const [query, setQuery] = useState('');
   const [chip, setChip] = useState<FilterChipKey>('all');
   const [filteredItems, setFilteredItems] = useState<PocketDeckItem[]>(pocketItems);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -44,6 +63,24 @@ export function PocketDeckView({ onToggleFavorite, onOpenSimilar }: PocketDeckVi
     };
   }, [query, chip, pocketItems]);
 
+  const handleClearClick = () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+      clearTimerRef.current = setTimeout(() => {
+        setConfirmClear(false);
+        clearTimerRef.current = null;
+      }, 3000);
+      return;
+    }
+    if (clearTimerRef.current) {
+      clearTimeout(clearTimerRef.current);
+      clearTimerRef.current = null;
+    }
+    setConfirmClear(false);
+    void clearOfflineCache();
+  };
+
   const readyCount = pocketItems.filter(
     (it) => it.blob_cached || it.media_category === 'shayari'
   ).length;
@@ -55,6 +92,7 @@ export function PocketDeckView({ onToggleFavorite, onOpenSimilar }: PocketDeckVi
         onChange={setQuery}
         activeChip={chip}
         onChipChange={setChip}
+        hideFavoritesChip
         placeholder='Search offline ("pyaar", "rain")...'
       />
 
@@ -75,12 +113,18 @@ export function PocketDeckView({ onToggleFavorite, onOpenSimilar }: PocketDeckVi
                 {pocketItems.length === 1 ? '' : 's'} ready for 0ms offline playback & WhatsApp
                 Share.
               </p>
+              {vaultCacheCount > 0 && (
+                <p className="text-[11px] text-[#4ECDC4]">
+                  Laptop-Off Vault: {vaultCacheCount} searchable · {vaultReadyShareCount} ready to
+                  share (shayaris, memes ≤ 2 MB &amp; video previews).
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                disabled={!isOnline || isSyncing}
+                disabled={!isOnline || isSyncing || isSyncingVault}
                 onClick={() => void syncAllFavoritesOffline()}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#E5A952] px-3.5 text-xs font-semibold text-[#0E0D0C] transition-all hover:bg-[#D4943A] active:scale-[0.98] disabled:bg-[#292520] disabled:text-[#8E8579]"
               >
@@ -94,12 +138,30 @@ export function PocketDeckView({ onToggleFavorite, onOpenSimilar }: PocketDeckVi
 
               <button
                 type="button"
-                disabled={pocketItems.length === 0}
-                onClick={() => void clearOfflineCache()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#292520] bg-[#1F1C18] px-3 text-xs font-semibold text-[#A69D90] transition-colors hover:text-[#E07A5F] disabled:border-[#24211E] disabled:text-[#787066]"
+                disabled={!isOnline || isSyncingVault || isSyncing}
+                onClick={() => void syncVaultForOffline()}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#4ECDC4]/45 bg-[#4ECDC4]/10 px-3.5 text-xs font-semibold text-[#4ECDC4] transition-colors hover:bg-[#4ECDC4]/20 disabled:border-[#24211E] disabled:bg-transparent disabled:text-[#787066]"
+              >
+                {isSyncingVault ? (
+                  <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <HardDrive className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>{isSyncingVault ? 'Syncing Vault…' : 'Sync Vault (Laptop-Off)'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={pocketItems.length === 0 && vaultCacheCount === 0}
+                onClick={handleClearClick}
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors disabled:border-[#24211E] disabled:text-[#787066] ${
+                  confirmClear
+                    ? 'border-[#E07A5F]/65 bg-[#E07A5F]/15 text-[#E07A5F]'
+                    : 'border-[#292520] bg-[#1F1C18] text-[#A69D90] hover:text-[#E07A5F]'
+                }`}
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
-                <span>Clear Cache</span>
+                <span>{confirmClear ? 'Confirm Clear?' : 'Clear Cache'}</span>
               </button>
             </div>
           </div>
@@ -160,9 +222,12 @@ export function PocketDeckView({ onToggleFavorite, onOpenSimilar }: PocketDeckVi
                 item={item}
                 isCachedOffline={cachedItemIds.has(item.id)}
                 isCachingOffline={cachingItemIds.has(item.id)}
+                isOnline={isOnline}
                 blobVersion={blobVersion}
                 onToggleFavorite={onToggleFavorite}
                 onOpenSimilar={onOpenSimilar}
+                onShared={onShared}
+                onDelete={onDelete}
               />
             ))}
           </div>

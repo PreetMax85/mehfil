@@ -5,12 +5,16 @@ import {
   ClipboardPaste,
   Clock,
   FileUp,
+  Flame,
   FolderSync,
   Link2,
   Loader2,
+  Plus,
   Quote,
   RefreshCw,
   RotateCcw,
+  UploadCloud,
+  X,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -19,15 +23,20 @@ import type {
   IngestJob,
   JobsResponse,
   JobStatus,
+  TrendingDrop,
   WatchInboxScanResponse,
 } from '../types/api';
 import {
   cancelJob,
+  dismissTrendingDrop,
   getJobs,
+  getTrendingDrops,
   importExportBacklog,
   ingestText,
   ingestUpload,
   ingestUrl,
+  keepTrendingDrop,
+  refreshTrendingDrops,
   retryJob,
   scanWatchInbox,
 } from '../lib/api';
@@ -47,8 +56,12 @@ const QUEUE_FILTERS: Array<{ key: QueueFilter; label: string }> = [
   { key: 'cancelled', label: 'Cancelled' },
 ];
 
-export function ImportQueueView() {
-  const { isOnline } = useOffline();
+export interface ImportQueueViewProps {
+  onTrendingCountChange?: (count: number) => void;
+}
+
+export function ImportQueueView({ onTrendingCountChange }: ImportQueueViewProps = {}) {
+  const { isOnline, pendingShareCount, flushOfflineShares } = useOffline();
   const { showToast } = useToast();
 
   // Quick Capture state (zero mandatory tagging!)
@@ -58,6 +71,13 @@ export function ImportQueueView() {
   const [shayariText, setShayariText] = useState('');
   const [shayariTitle, setShayariTitle] = useState('');
   const [captureSubmitting, setCaptureSubmitting] = useState(false);
+
+  // Weekly Trending Drop state
+  const [trendingDrops, setTrendingDrops] = useState<TrendingDrop[]>([]);
+  const [trendingPendingCount, setTrendingPendingCount] = useState(0);
+  const [trendingLoading, setTrendingLoading] = useState(false);
+  const [trendingRefreshing, setTrendingRefreshing] = useState(false);
+  const [mutatingDropId, setMutatingDropId] = useState<string | null>(null);
 
   // Watch Inbox & Export Backlog state
   const [scanningWatch, setScanningWatch] = useState(false);
@@ -76,6 +96,28 @@ export function ImportQueueView() {
 
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const exportInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadTrending = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isOnline) return;
+      setTrendingLoading(true);
+      try {
+        const res = await getTrendingDrops({ status: 'pending', limit: 12, signal });
+        if (!signal?.aborted && Array.isArray(res?.drops)) {
+          setTrendingDrops(res.drops);
+          const count = typeof res.pending_count === 'number' ? res.pending_count : res.drops.length;
+          setTrendingPendingCount(count);
+          onTrendingCountChange?.(count);
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        // Gracefully ignore when offline or API returns error
+      } finally {
+        if (!signal?.aborted) setTrendingLoading(false);
+      }
+    },
+    [isOnline, onTrendingCountChange]
+  );
 
   const loadJobs = useCallback(
     async (silent = false, signal?: AbortSignal) => {
@@ -105,6 +147,12 @@ export function ImportQueueView() {
     void loadJobs(false, controller.signal);
     return () => controller.abort();
   }, [loadJobs]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadTrending(controller.signal);
+    return () => controller.abort();
+  }, [loadTrending]);
 
   // Auto-poll every 3s while active jobs exist (pauses when idle or offline)
   const activeCount =
@@ -143,8 +191,15 @@ export function ImportQueueView() {
           showToast('Switched to Shayari & pasted', 'info');
         }
       } else if (captureMode === 'shayari') {
-        setShayariText(trimmed);
-        showToast('Pasted shayari from clipboard', 'success');
+        if (/^https?:\/\/\S+$/i.test(trimmed)) {
+          const cleanedUrl = trimmed.replace(/[),.;!?]+$/, '');
+          setCaptureMode('url');
+          setUrlInput(cleanedUrl);
+          showToast('Switched to URL & pasted', 'info');
+        } else {
+          setShayariText(trimmed);
+          showToast('Pasted shayari from clipboard', 'success');
+        }
       }
     } catch {
       showToast('Clipboard access unavailable — long-press to paste', 'info');
@@ -229,6 +284,7 @@ export function ImportQueueView() {
       const res = await importExportBacklog(exportFile, exportSource);
       setExportSummary(res);
       setExportFile(null);
+      if (exportInputRef.current) exportInputRef.current.value = '';
       showToast(`Imported ${res.enqueued} items from ${res.source_detected}`);
       void loadJobs(true);
     } catch {
@@ -264,8 +320,83 @@ export function ImportQueueView() {
     }
   };
 
+  const handleRefreshTrending = async () => {
+    setTrendingRefreshing(true);
+    try {
+      const res = await refreshTrendingDrops();
+      showToast(
+        res.added > 0
+          ? `Found ${res.added} new trending drop${res.added === 1 ? '' : 's'}`
+          : 'Weekly drop is already up to date',
+        res.added > 0 ? 'success' : 'info'
+      );
+      await loadTrending();
+    } catch {
+      showToast('Could not refresh trending drop', 'error');
+    } finally {
+      setTrendingRefreshing(false);
+    }
+  };
+
+  const handleKeepDrop = async (dropId: string) => {
+    setMutatingDropId(dropId);
+    try {
+      await keepTrendingDrop(dropId);
+      setTrendingDrops((prev) => prev.filter((d) => d.id !== dropId));
+      setTrendingPendingCount((prev) => {
+        const next = Math.max(0, prev - 1);
+        onTrendingCountChange?.(next);
+        return next;
+      });
+      showToast('Queued for your Vault', 'success');
+      void loadJobs(true);
+    } catch {
+      showToast('Could not queue trending drop', 'error');
+    } finally {
+      setMutatingDropId(null);
+    }
+  };
+
+  const handleDismissDrop = async (dropId: string) => {
+    setMutatingDropId(dropId);
+    try {
+      await dismissTrendingDrop(dropId);
+      setTrendingDrops((prev) => prev.filter((d) => d.id !== dropId));
+      setTrendingPendingCount((prev) => {
+        const next = Math.max(0, prev - 1);
+        onTrendingCountChange?.(next);
+        return next;
+      });
+    } catch {
+      showToast('Could not dismiss trending drop', 'error');
+    } finally {
+      setMutatingDropId(null);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-4">
+      {pendingShareCount > 0 && (
+        <div
+          data-testid="queue-pending-shares-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E5A952]/30 bg-[#E5A952]/10 px-4 py-2.5 text-xs text-[#E5A952]"
+        >
+          <span>
+            {pendingShareCount} offline share{pendingShareCount === 1 ? '' : 's'} waiting to sync
+          </span>
+          {isOnline && (
+            <button
+              type="button"
+              onClick={() => void flushOfflineShares()}
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#E5A952] px-3 font-semibold text-[#0E0D0C]"
+            >
+              <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sync Now</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Card 1: Quick Capture (Zero Mandatory Tagging) */}
       <section
         aria-label="Quick Capture"
@@ -407,6 +538,117 @@ export function ImportQueueView() {
                 </button>
               </div>
             </form>
+          )}
+        </div>
+      </section>
+
+      {/* Card 1.5: Weekly Trending Drop (Staging Inbox — Keep / Skip) */}
+      <section
+        aria-label="Weekly Trending Drop"
+        className="rounded-2xl border border-[#292520] bg-[#161412] p-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#F2ECE1]">
+              <Flame className="h-4 w-4 text-[#E5A952]" aria-hidden="true" />
+              <span>Weekly Trending Drop</span>
+              {trendingPendingCount > 0 && (
+                <span className="rounded-full bg-[#E5A952]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#E5A952]">
+                  {trendingPendingCount}
+                </span>
+              )}
+            </h2>
+            <p className="mt-0.5 text-xs text-[#A69D90]">
+              Curated weekly memes &amp; clips — nothing enters your Vault unless you tap Keep.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={!isOnline || trendingRefreshing}
+            onClick={() => void handleRefreshTrending()}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5A952]/40 bg-[#E5A952]/10 px-3 text-xs font-semibold text-[#E5A952] hover:bg-[#E5A952]/20 disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${trendingRefreshing ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>Refresh Drop</span>
+          </button>
+        </div>
+
+        <div className="mt-3">
+          {trendingLoading && trendingDrops.length === 0 ? (
+            <p className="rounded-xl bg-[#12100E] p-3 text-center text-xs text-[#A69D90]">
+              Checking weekly drops…
+            </p>
+          ) : trendingDrops.length === 0 ? (
+            <p className="rounded-xl bg-[#12100E] p-3 text-center text-xs text-[#A69D90]">
+              {isOnline
+                ? 'No pending drops right now — tap Refresh Drop to fetch this week’s memes.'
+                : 'Connect online to review weekly trending drops.'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {trendingDrops.slice(0, 6).map((drop) => {
+                const safePreview =
+                  drop.preview_url && drop.preview_url.startsWith('https://')
+                    ? drop.preview_url
+                    : null;
+                const isBusy = mutatingDropId === drop.id;
+                return (
+                  <div
+                    key={drop.id}
+                    data-testid={`trending-drop-${drop.id}`}
+                    className="flex items-center gap-3 rounded-xl border border-[#292520] bg-[#12100E] p-2.5"
+                  >
+                    {safePreview && (
+                      <img
+                        src={safePreview}
+                        alt={drop.title}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-14 w-14 shrink-0 rounded-lg bg-[#1F1C18] object-cover"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded bg-[#1F1C18] px-1.5 py-0.5 font-mono text-[10px] text-[#4ECDC4]">
+                          {drop.source_label}
+                        </span>
+                        <span className="text-[10px] uppercase tracking-wider text-[#8E8579]">
+                          {drop.media_category.replace('_', ' ')}
+                        </span>
+                      </div>
+                      <p className="line-clamp-2 text-xs font-medium text-[#F2ECE1]">
+                        {drop.title}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+                      <button
+                        type="button"
+                        disabled={isBusy || !isOnline}
+                        onClick={() => void handleKeepDrop(drop.id)}
+                        aria-label={`Keep ${drop.title}`}
+                        className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg bg-[#E5A952] px-2.5 text-xs font-semibold text-[#0E0D0C] hover:bg-[#D4943A] disabled:opacity-50"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Keep</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy || !isOnline}
+                        onClick={() => void handleDismissDrop(drop.id)}
+                        aria-label={`Skip ${drop.title}`}
+                        className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg border border-[#292520] bg-[#1F1C18] px-2.5 text-xs font-semibold text-[#A69D90] hover:text-[#E07A5F] disabled:opacity-50"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Skip</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </section>
@@ -640,7 +882,7 @@ function JobRow({
 }) {
   const canRetry =
     job.status === 'failed' || job.status === 'dead_letter' || job.status === 'cancelled';
-  const canCancel = job.status === 'queued' || job.status === 'running';
+  const canCancel = job.status === 'queued' || job.status === 'failed';
 
   const statusTone: Record<JobStatus, string> = {
     queued: 'bg-[#E5A952]/15 text-[#E5A952]',

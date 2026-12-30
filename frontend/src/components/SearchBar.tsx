@@ -37,6 +37,7 @@ interface SearchBarProps {
   activeSpaceId?: string | null;
   onSelectSpace?: (space: MoodSpace) => void;
   onRemoveSpace?: (id: string) => void;
+  hideFavoritesChip?: boolean;
 }
 
 export function SearchBar({
@@ -58,6 +59,7 @@ export function SearchBar({
   activeSpaceId = null,
   onSelectSpace,
   onRemoveSpace,
+  hideFavoritesChip = false,
 }: SearchBarProps) {
   const internalRef = useRef<HTMLInputElement | null>(null);
   const inputRef = externalInputRef ?? internalRef;
@@ -75,47 +77,56 @@ export function SearchBar({
   };
 
   const showUtilityRow = Boolean(onSortChange || onSurprise);
+  const visibleChips = hideFavoritesChip
+    ? FILTER_CHIPS.filter((c) => c.key !== 'favorites')
+    : FILTER_CHIPS;
+  const hasQuery = value.trim().length > 0;
 
   return (
-    <div className="sticky top-[54px] z-20 border-b border-[#292520]/85 bg-[#0E0D0C]/92 pb-2.5 pt-2.5 backdrop-blur-md">
-      <div className="mx-auto max-w-5xl space-y-2.5 px-3 sm:px-4">
-        <div className="relative flex items-center">
-          <Search
-            className={`pointer-events-none absolute left-3.5 h-4 w-4 ${
-              isLoading ? 'animate-pulse text-[#E5A952]' : 'text-[#A69D90]'
-            }`}
-            aria-hidden="true"
-          />
-          <input
-            ref={inputRef}
-            type="search"
-            inputMode="search"
-            enterKeyHint="search"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={placeholder}
-            aria-label="Search vault"
-            className="min-h-[48px] w-full rounded-full border border-[#292520] bg-[#161412] py-2.5 pl-10 pr-12 text-sm text-[#F2ECE1] placeholder:text-[#A69D90] transition-colors focus:border-[#E5A952]/75 focus:outline-none"
-          />
-          {value.length > 0 && (
-            <button
-              type="button"
-              onClick={handleClear}
-              aria-label="Clear search"
-              className="absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[#A69D90] transition-colors hover:text-[#F2ECE1]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
+    <>
+      <div className="sticky top-[54px] z-20 border-b border-[#292520]/85 bg-[#0E0D0C]/92 pb-2.5 pt-2.5 backdrop-blur-md">
+        <div className="mx-auto max-w-5xl px-3 sm:px-4">
+          <div className="relative flex items-center">
+            <Search
+              className={`pointer-events-none absolute left-3.5 h-4 w-4 ${
+                isLoading ? 'animate-pulse text-[#E5A952]' : 'text-[#A69D90]'
+              }`}
+              aria-hidden="true"
+            />
+            <input
+              ref={inputRef}
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={placeholder}
+              aria-label="Search vault"
+              className="min-h-[48px] w-full rounded-full border border-[#292520] bg-[#161412] py-2.5 pl-10 pr-12 text-sm text-[#F2ECE1] placeholder:text-[#A69D90] transition-colors focus:border-[#E5A952]/75 focus:outline-none"
+            />
+            {value.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClear}
+                aria-label="Clear search"
+                className="absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[#A69D90] transition-colors hover:text-[#F2ECE1]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
+      </div>
 
+      <div className="border-b border-[#292520]/70 bg-[#0E0D0C]/70 pb-2.5 pt-2">
+        <div className="mx-auto max-w-5xl space-y-2.5 px-3 sm:px-4">
         <div
           role="group"
           aria-label="Media category filters"
           className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]"
         >
-          {FILTER_CHIPS.map((chip) => {
+          {visibleChips.map((chip) => {
             const isActive = activeChip === chip.key;
             return (
               <button
@@ -153,7 +164,7 @@ export function SearchBar({
                       : 'text-[#A69D90] hover:text-[#F2ECE1]'
                   }`}
                 >
-                  Recent
+                  {hasQuery ? 'Relevant' : 'Recent'}
                 </button>
                 <button
                   type="button"
@@ -241,7 +252,8 @@ export function SearchBar({
             })}
           </div>
         )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

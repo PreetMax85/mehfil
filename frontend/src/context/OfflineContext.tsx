@@ -9,21 +9,37 @@ import {
   type ReactNode,
 } from 'react';
 import type { ItemCard } from '../types/api';
-import { getPocketDeck, resolveMediaUrl } from '../lib/api';
+import { getPocketDeck, listItems, resolveMediaUrl } from '../lib/api';
 import {
   clearPocketDeck,
   flushPendingShares,
   getAllPendingShares,
   getAllPocketItems,
+  getAllVaultCacheItems,
   getPocketCacheBytes,
   getPocketMediaBlob,
+  LIGHTWEIGHT_OFFLINE_MAX_BYTES,
+  OFFLINE_VAULT_BUDGET_BYTES,
   putPocketItem,
   putPocketMediaBlob,
   removePocketItem,
+  replaceVaultCacheItems,
   type PocketDeckItem,
+  type VaultCacheItem,
 } from '../lib/pocketDeckDb';
 import { sanitizeFilename } from '../lib/share';
 import { useToast } from '../components/ToastRegion';
+
+const LAST_VAULT_SYNC_KEY = 'mehfil_last_vault_sync_at';
+const MAX_VAULT_OFFLINE_ITEMS = 500;
+
+function readLastVaultSyncAt(): string | null {
+  try {
+    return window.localStorage.getItem(LAST_VAULT_SYNC_KEY);
+  } catch {
+    return null;
+  }
+}
 
 export interface StorageEstimateInfo {
   usageBytes: number | null;
@@ -35,16 +51,22 @@ interface OfflineContextValue {
   markOffline: () => void;
   markOnline: () => void;
   pocketItems: PocketDeckItem[];
+  vaultCacheItems: VaultCacheItem[];
+  vaultCacheCount: number;
+  vaultReadyShareCount: number;
   cachedItemIds: Set<string>;
   cachingItemIds: Set<string>;
   pendingShareCount: number;
   cacheBytes: number;
   storageEstimate: StorageEstimateInfo;
   isSyncing: boolean;
+  isSyncingVault: boolean;
+  lastVaultSyncAt: string | null;
   blobVersion: number;
   pinItemToPocket: (item: ItemCard) => Promise<boolean>;
   unpinItemFromPocket: (itemId: string) => Promise<void>;
   syncAllFavoritesOffline: () => Promise<{ synced: number; failed: number }>;
+  syncVaultForOffline: () => Promise<{ indexed: number; mediaCached: number }>;
   clearOfflineCache: () => Promise<void>;
   flushOfflineShares: () => Promise<number>;
   refreshPocketState: () => Promise<void>;
@@ -58,6 +80,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [pocketItems, setPocketItems] = useState<PocketDeckItem[]>([]);
+  const [vaultCacheItems, setVaultCacheItems] = useState<VaultCacheItem[]>([]);
   const [cachingItemIds, setCachingItemIds] = useState<Set<string>>(() => new Set());
   const [pendingShareCount, setPendingShareCount] = useState<number>(0);
   const [cacheBytes, setCacheBytes] = useState<number>(0);
@@ -66,18 +89,22 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     quotaBytes: null,
   });
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isSyncingVault, setIsSyncingVault] = useState(false);
+  const [lastVaultSyncAt, setLastVaultSyncAt] = useState<string | null>(readLastVaultSyncAt);
   const [blobVersion, setBlobVersion] = useState(0);
 
   const flushingRef = useRef(false);
 
   const refreshPocketState = useCallback(async () => {
     try {
-      const [items, bytes, pending] = await Promise.all([
+      const [items, syncedItems, bytes, pending] = await Promise.all([
         getAllPocketItems(),
+        getAllVaultCacheItems(),
         getPocketCacheBytes(),
         getAllPendingShares(),
       ]);
       setPocketItems(items);
+      setVaultCacheItems(syncedItems);
       setCacheBytes(bytes);
       setPendingShareCount(pending.length);
 
@@ -203,7 +230,17 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       setBlobVersion((v) => v + 1);
       await refreshPocketState();
       if (synced > 0) {
-        showToast(`Pocket Deck synced (${synced} item${synced === 1 ? '' : 's'} ready offline)`);
+        showToast(
+          failed > 0
+            ? `Synced ${synced} item${synced === 1 ? '' : 's'} (${failed} failed to cache)`
+            : `Pocket Deck synced (${synced} item${synced === 1 ? '' : 's'} ready offline)`,
+          failed > 0 ? 'info' : 'success'
+        );
+      } else if (failed > 0) {
+        showToast(
+          `Could not cache ${failed} favorite${failed === 1 ? '' : 's'} offline`,
+          'error'
+        );
       } else if (deck.items.length === 0) {
         showToast('No favorites to sync yet — star items to pin them offline', 'info');
       }
@@ -215,11 +252,137 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     return { synced, failed };
   }, [cacheMediaForItem, refreshPocketState, showToast]);
 
+  const syncVaultForOffline = useCallback(async () => {
+    setIsSyncingVault(true);
+    let indexed = 0;
+    let mediaCached = 0;
+    try {
+      const collected: ItemCard[] = [];
+      let offset = 0;
+      const pageSize = 100;
+      while (collected.length < MAX_VAULT_OFFLINE_ITEMS) {
+        const page = await listItems({ limit: pageSize, offset });
+        if (!page.items || page.items.length === 0) break;
+        collected.push(...page.items);
+        offset += page.items.length;
+        if (collected.length >= page.total || page.items.length < pageSize) break;
+      }
+
+      const capped = collected.slice(0, MAX_VAULT_OFFLINE_ITEMS);
+      const syncTimestamp = new Date().toISOString();
+      await replaceVaultCacheItems(capped, syncTimestamp);
+      indexed = capped.length;
+
+      let runningBytes = await getPocketCacheBytes();
+      for (const item of capped) {
+        if (item.media_category === 'shayari') {
+          mediaCached++;
+          continue;
+        }
+        if (runningBytes >= OFFLINE_VAULT_BUDGET_BYTES) {
+          continue;
+        }
+
+        const isLightweightImage =
+          item.media_category === 'meme' ||
+          item.media_category === 'image' ||
+          item.media_category === 'gif';
+        const mediaUrl = resolveMediaUrl(item);
+        const existingBlob = await getPocketMediaBlob(item.id);
+
+        if (isLightweightImage && mediaUrl) {
+          const declaredSize = item.file_size_bytes || 0;
+          if (declaredSize > LIGHTWEIGHT_OFFLINE_MAX_BYTES) {
+            continue;
+          }
+          if (existingBlob?.blob && existingBlob.media_id === item.media_id) {
+            mediaCached++;
+            continue;
+          }
+          try {
+            const res = await fetch(mediaUrl);
+            if (!res.ok) continue;
+            const blob = await res.blob();
+            if (blob.size > LIGHTWEIGHT_OFFLINE_MAX_BYTES) continue;
+            if (runningBytes + blob.size > OFFLINE_VAULT_BUDGET_BYTES) continue;
+            const mimeType = blob.type || item.mime_type || 'application/octet-stream';
+            await putPocketMediaBlob({
+              item_id: item.id,
+              media_id: item.media_id,
+              blob,
+              thumb_blob: null,
+              mime_type: mimeType,
+              filename: sanitizeFilename(item.title, mimeType),
+              file_size_bytes: blob.size,
+              cached_at: syncTimestamp,
+            });
+            runningBytes += blob.size;
+            mediaCached++;
+          } catch {
+            // Skip individual image fetch failure without aborting full sync
+          }
+        } else if (item.media_category === 'video_clip' && item.thumbnail_url) {
+          // Only cache lightweight video thumbnail (keep full video for starred Pocket Deck)
+          if (existingBlob?.thumb_blob && existingBlob.media_id === item.media_id) {
+            continue;
+          }
+          if (existingBlob?.blob && existingBlob.media_id === item.media_id) {
+            continue;
+          }
+          try {
+            const thumbRes = await fetch(item.thumbnail_url);
+            if (!thumbRes.ok) continue;
+            const thumbBlob = await thumbRes.blob();
+            if (thumbBlob.size > LIGHTWEIGHT_OFFLINE_MAX_BYTES) continue;
+            if (runningBytes + thumbBlob.size > OFFLINE_VAULT_BUDGET_BYTES) continue;
+            await putPocketMediaBlob({
+              item_id: item.id,
+              media_id: item.media_id,
+              blob: null,
+              thumb_blob: thumbBlob,
+              mime_type: item.mime_type || 'video/mp4',
+              filename: sanitizeFilename(item.title, item.mime_type || 'video/mp4'),
+              file_size_bytes: 0,
+              cached_at: syncTimestamp,
+            });
+            runningBytes += thumbBlob.size;
+          } catch {
+            // Optional thumbnail caching failure
+          }
+        }
+      }
+
+      setLastVaultSyncAt(syncTimestamp);
+      try {
+        window.localStorage.setItem(LAST_VAULT_SYNC_KEY, syncTimestamp);
+      } catch {
+        // Ignore storage quota errors
+      }
+      setBlobVersion((v) => v + 1);
+      await refreshPocketState();
+      showToast(
+        `Offline Vault synced (${indexed} searchable, ${mediaCached} ready to share)`,
+        'success'
+      );
+    } catch {
+      showToast('Could not reach Mehfil API to sync vault offline', 'error');
+    } finally {
+      setIsSyncingVault(false);
+    }
+    return { indexed, mediaCached };
+  }, [refreshPocketState, showToast]);
+
   const clearOfflineCache = useCallback(async () => {
     await clearPocketDeck();
+    setLastVaultSyncAt(null);
+    try {
+      window.localStorage.removeItem(LAST_VAULT_SYNC_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     setBlobVersion((v) => v + 1);
     await refreshPocketState();
-    showToast('Cleared Pocket Deck cache (pending shares preserved)', 'info');
+    showToast('Cleared offline cache (pending shares preserved)', 'info');
   }, [refreshPocketState, showToast]);
 
   const flushOfflineShares = useCallback(async (): Promise<number> => {
@@ -276,8 +439,22 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         set.add(item.id);
       }
     }
+    for (const item of vaultCacheItems) {
+      if (item.blob_cached || item.media_category === 'shayari') {
+        set.add(item.id);
+      }
+    }
     return set;
-  }, [pocketItems]);
+  }, [pocketItems, vaultCacheItems]);
+
+  const vaultCacheCount = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of pocketItems) ids.add(item.id);
+    for (const item of vaultCacheItems) ids.add(item.id);
+    return ids.size;
+  }, [pocketItems, vaultCacheItems]);
+
+  const vaultReadyShareCount = cachedItemIds.size;
 
   const markOffline = useCallback(() => setIsOnline(false), []);
   const markOnline = useCallback(() => setIsOnline(true), []);
@@ -289,16 +466,22 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         markOffline,
         markOnline,
         pocketItems,
+        vaultCacheItems,
+        vaultCacheCount,
+        vaultReadyShareCount,
         cachedItemIds,
         cachingItemIds,
         pendingShareCount,
         cacheBytes,
         storageEstimate,
         isSyncing,
+        isSyncingVault,
+        lastVaultSyncAt,
         blobVersion,
         pinItemToPocket,
         unpinItemFromPocket,
         syncAllFavoritesOffline,
+        syncVaultForOffline,
         clearOfflineCache,
         flushOfflineShares,
         refreshPocketState,

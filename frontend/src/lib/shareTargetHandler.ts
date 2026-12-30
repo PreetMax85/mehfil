@@ -111,11 +111,15 @@ export async function handleShareTargetPost(
   }
 
   let shouldSaveOffline = false;
+  const timeoutMs = files.length > 0 ? 45_000 : 12_000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const endpointUrl = new URL(apiEndpoint, request.url).toString();
     const res = await fetchFn(endpointUrl, {
       method: 'POST',
       body: forwardData,
+      signal: controller.signal,
     });
 
     if (res.ok) {
@@ -142,6 +146,8 @@ export async function handleShareTargetPost(
   } catch {
     // Offline or unreachable network -> queue offline
     shouldSaveOffline = true;
+  } finally {
+    clearTimeout(timer);
   }
 
   if (shouldSaveOffline) {

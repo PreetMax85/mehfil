@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Loader2,
@@ -8,6 +8,7 @@ import {
   Share2,
   Sparkles,
   Star,
+  Trash2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -26,10 +27,12 @@ interface MediaCardProps {
   xrayEnabled?: boolean;
   isCachedOffline?: boolean;
   isCachingOffline?: boolean;
+  isOnline?: boolean;
   blobVersion?: number;
   onToggleFavorite: (item: ItemCard) => void;
   onOpenSimilar: (item: ItemCard) => void;
   onShared?: (itemId: string) => void;
+  onDelete?: (item: ItemCard) => void;
   compact?: boolean;
 }
 
@@ -39,14 +42,18 @@ export function MediaCard({
   xrayEnabled = false,
   isCachedOffline = false,
   isCachingOffline = false,
+  isOnline = true,
   blobVersion = 0,
   onToggleFavorite,
   onOpenSimilar,
   onShared,
+  onDelete,
   compact = false,
 }: MediaCardProps) {
   const { showToast } = useToast();
   const { registerPlayer, claimPlayback, releasePlayback } = useMediaPlayback();
+  const instanceId = useId();
+  const playerKey = `${item.id}:${instanceId}`;
 
   const rawMediaUrl = resolveMediaUrl(item);
   const resolvedMediaUrl = usePocketObjectUrl(item.id, rawMediaUrl, 'media', blobVersion);
@@ -58,6 +65,14 @@ export function MediaCard({
   );
 
   const [isSharing, setIsSharing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+    };
+  }, []);
 
   // Video state
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -78,20 +93,20 @@ export function MediaCard({
   // Register video player with single-active coordinator
   useEffect(() => {
     if (item.media_category !== 'video_clip') return;
-    return registerPlayer(item.id, () => {
+    return registerPlayer(playerKey, () => {
       videoRef.current?.pause();
       setVideoPlaying(false);
     });
-  }, [item.id, item.media_category, registerPlayer]);
+  }, [playerKey, item.media_category, registerPlayer]);
 
   // Register audio player with single-active coordinator
   useEffect(() => {
     if (item.media_category !== 'bgm_tune' && item.media_category !== 'voice_clip') return;
-    return registerPlayer(item.id, () => {
+    return registerPlayer(playerKey, () => {
       audioRef.current?.pause();
       setAudioPlaying(false);
     });
-  }, [item.id, item.media_category, registerPlayer]);
+  }, [playerKey, item.media_category, registerPlayer]);
 
   // IntersectionObserver for GIF video cards (threshold 0.4)
   useEffect(() => {
@@ -116,8 +131,16 @@ export function MediaCard({
     return () => observer.disconnect();
   }, [item.media_category, resolvedMediaUrl]);
 
+  const isAudioCard = item.media_category === 'bgm_tune' || item.media_category === 'voice_clip';
+  const unavailableOffline =
+    !isOnline && !isCachedOffline && (item.media_category === 'video_clip' || isAudioCard);
+
   const handleStartVideo = () => {
-    claimPlayback(item.id);
+    if (unavailableOffline) {
+      showToast('Host offline — star this clip when online to cache it', 'info');
+      return;
+    }
+    claimPlayback(playerKey);
     setVideoPlaying(true);
     setTimeout(() => {
       const el = videoRef.current;
@@ -129,19 +152,42 @@ export function MediaCard({
   };
 
   const handleToggleAudio = () => {
+    if (unavailableOffline) {
+      showToast('Host offline — star this clip when online to cache it', 'info');
+      return;
+    }
     const el = audioRef.current;
     if (!el) return;
     if (audioPlaying) {
       el.pause();
       setAudioPlaying(false);
-      releasePlayback(item.id);
+      releasePlayback(playerKey);
     } else {
-      claimPlayback(item.id);
+      claimPlayback(playerKey);
       setAudioPlaying(true);
       void el.play().catch(() => {
         setAudioPlaying(false);
       });
     }
+  };
+
+  const handleDeleteClick = () => {
+    if (!onDelete) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+      deleteTimerRef.current = setTimeout(() => {
+        setConfirmDelete(false);
+        deleteTimerRef.current = null;
+      }, 3000);
+      return;
+    }
+    if (deleteTimerRef.current) {
+      clearTimeout(deleteTimerRef.current);
+      deleteTimerRef.current = null;
+    }
+    setConfirmDelete(false);
+    onDelete(item);
   };
 
   const handleAudioSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -174,7 +220,6 @@ export function MediaCard({
   const isGifVideo =
     item.media_category === 'gif' &&
     Boolean(item.mime_type?.startsWith('video/') || resolvedMediaUrl?.endsWith('.mp4'));
-  const isAudioCard = item.media_category === 'bgm_tune' || item.media_category === 'voice_clip';
   const isPinned = item.is_favorite || item.is_pinned_offline;
 
   return (
@@ -249,11 +294,11 @@ export function MediaCard({
                   playsInline
                   controls
                   muted={videoMuted}
-                  onPlay={() => claimPlayback(item.id)}
-                  onPause={() => releasePlayback(item.id)}
+                  onPlay={() => claimPlayback(playerKey)}
+                  onPause={() => releasePlayback(playerKey)}
                   onEnded={() => {
                     setVideoPlaying(false);
-                    releasePlayback(item.id);
+                    releasePlayback(playerKey);
                   }}
                   aria-label={item.title}
                   className={`w-full bg-black object-contain ${compact ? 'max-h-[260px]' : 'max-h-[420px]'}`}
@@ -279,7 +324,11 @@ export function MediaCard({
               <button
                 type="button"
                 onClick={handleStartVideo}
-                aria-label={`Play video ${item.title}`}
+                aria-label={
+                  unavailableOffline
+                    ? `${item.title} (host offline)`
+                    : `Play video ${item.title}`
+                }
                 className="group relative block w-full overflow-hidden text-left"
               >
                 {resolvedThumbUrl ? (
@@ -288,19 +337,27 @@ export function MediaCard({
                     alt={item.title}
                     loading="lazy"
                     decoding="async"
-                    className={`w-full object-cover ${compact ? 'h-48' : 'max-h-[360px] min-h-[200px]'}`}
+                    className={`w-full object-cover ${compact ? 'h-48' : 'max-h-[360px] min-h-[200px]'} ${unavailableOffline ? 'opacity-65' : ''}`}
                   />
                 ) : (
                   <div className="flex h-48 w-full items-center justify-center bg-[#12100E] text-xs text-[#A69D90]">
-                    Tap to play clip
+                    {unavailableOffline ? 'Host offline · Star to cache' : 'Tap to play clip'}
                   </div>
                 )}
-                <span className="absolute inset-0 flex items-center justify-center bg-black/30 transition-colors group-hover:bg-black/20">
-                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#E5A952] text-[#0E0D0C] shadow-lg">
-                    <Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden="true" />
+                {unavailableOffline ? (
+                  <span className="absolute inset-x-0 bottom-2.5 flex justify-center px-2">
+                    <span className="rounded-full bg-[#0E0D0C]/85 px-2.5 py-1 text-[11px] font-medium text-[#E5A952] backdrop-blur-sm">
+                      Host offline · Star to cache
+                    </span>
                   </span>
-                </span>
-                {item.duration_ms != null && (
+                ) : (
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/30 transition-colors group-hover:bg-black/20">
+                    <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#E5A952] text-[#0E0D0C] shadow-lg">
+                      <Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden="true" />
+                    </span>
+                  </span>
+                )}
+                {item.duration_ms != null && !unavailableOffline && (
                   <span className="absolute bottom-2.5 right-2.5 rounded-md bg-[#0E0D0C]/85 px-2 py-0.5 font-mono text-xs font-medium text-[#F2ECE1]">
                     {formatDurationMs(item.duration_ms)}
                   </span>
@@ -314,7 +371,7 @@ export function MediaCard({
           <div className="rounded-xl border border-[#292520] bg-[#12100E] p-3">
             <audio
               ref={audioRef}
-              src={resolvedMediaUrl ?? undefined}
+              src={unavailableOffline ? undefined : (resolvedMediaUrl ?? undefined)}
               preload="metadata"
               onLoadedMetadata={(e) => {
                 const dur = e.currentTarget.duration;
@@ -324,15 +381,25 @@ export function MediaCard({
               onEnded={() => {
                 setAudioPlaying(false);
                 setAudioCurrentSec(0);
-                releasePlayback(item.id);
+                releasePlayback(playerKey);
               }}
             />
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={handleToggleAudio}
-                aria-label={audioPlaying ? `Pause ${item.title}` : `Play ${item.title}`}
-                className="flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-full bg-[#E5A952] text-[#0E0D0C] transition-colors hover:bg-[#D4943A]"
+                aria-label={
+                  unavailableOffline
+                    ? `${item.title} (host offline)`
+                    : audioPlaying
+                      ? `Pause ${item.title}`
+                      : `Play ${item.title}`
+                }
+                className={`flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-full transition-colors ${
+                  unavailableOffline
+                    ? 'bg-[#292520] text-[#8E8579]'
+                    : 'bg-[#E5A952] text-[#0E0D0C] hover:bg-[#D4943A]'
+                }`}
               >
                 {audioPlaying ? (
                   <Pause className="h-5 w-5 fill-current" aria-hidden="true" />
@@ -347,22 +414,29 @@ export function MediaCard({
                     <Music className="h-3 w-3" aria-hidden="true" />
                     {item.media_category === 'voice_clip' ? 'Voice' : 'Tune'}
                   </span>
-                  <span className="font-mono text-[11px] text-[#A69D90]">
-                    {formatDurationMs(audioCurrentSec * 1000)} /{' '}
-                    {formatDurationMs(
-                      audioDurationSec > 0 ? audioDurationSec * 1000 : item.duration_ms
-                    )}
-                  </span>
+                  {unavailableOffline ? (
+                    <span className="text-[11px] font-medium text-[#E5A952]">
+                      Host offline · Star to cache
+                    </span>
+                  ) : (
+                    <span className="font-mono text-[11px] text-[#A69D90]">
+                      {formatDurationMs(audioCurrentSec * 1000)} /{' '}
+                      {formatDurationMs(
+                        audioDurationSec > 0 ? audioDurationSec * 1000 : item.duration_ms
+                      )}
+                    </span>
+                  )}
                 </div>
                 <input
                   type="range"
                   min={0}
                   max={audioDurationSec > 0 ? audioDurationSec : 1}
                   step={0.1}
+                  disabled={unavailableOffline}
                   value={Math.min(audioCurrentSec, audioDurationSec || 1)}
                   onChange={handleAudioSeek}
                   aria-label={`Seek ${item.title}`}
-                  className="h-1.5 w-full cursor-pointer accent-[#E5A952]"
+                  className="h-1.5 w-full cursor-pointer accent-[#E5A952] disabled:opacity-40"
                 />
               </div>
             </div>
@@ -370,11 +444,28 @@ export function MediaCard({
         )}
       </div>
 
-      {/* Compact Metadata (full-width title + max 2 mood chips) */}
+      {/* Compact Metadata (full-width title + subtle 2-tap delete + max 2 mood chips) */}
       <div className="flex flex-col gap-1.5 px-3 pt-2.5">
-        <h3 className="min-w-0 line-clamp-2 text-sm font-semibold leading-snug text-[#F2ECE1]">
-          {item.title}
-        </h3>
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="min-w-0 flex-1 line-clamp-2 text-sm font-semibold leading-snug text-[#F2ECE1]">
+            {item.title}
+          </h3>
+          {onDelete && (
+            <button
+              type="button"
+              onClick={handleDeleteClick}
+              aria-label={confirmDelete ? `Confirm delete ${item.title}` : `Delete ${item.title}`}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+                confirmDelete
+                  ? 'border border-[#E07A5F]/55 bg-[#E07A5F]/15 text-[#E07A5F]'
+                  : 'text-[#8E8579] hover:bg-[#1F1C18] hover:text-[#E07A5F]'
+              }`}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {confirmDelete && <span>Delete?</span>}
+            </button>
+          )}
+        </div>
         {visibleMoodTags.length > 0 && (
           <div className="flex flex-wrap items-center gap-1" data-testid="card-mood-tags">
             {visibleMoodTags.map((tag) => (
