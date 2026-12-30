@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mehfil"
+version = "0.1.0"
+description = "Mehfil — Private self-hosted entertainment vault with PostgreSQL 17 Hybrid RRF Search"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "psycopg[binary,pool]>=3.2.0",
+    "pgvector>=0.3.6",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "python-multipart>=0.0.12",
+    "Pillow>=11.0.0",
+    "imagehash>=4.3.1",
+    "httpx>=0.27.0",
+    "google-genai>=1.0.0",
+    "yt-dlp>=2024.10.0",
+    "boto3>=1.35.0",
+    "watchfiles>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "anyio>=4.6.0",
+    "respx>=0.21.1",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["mehfil"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+addopts = "-ra"

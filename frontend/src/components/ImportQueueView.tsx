@@ -1,0 +1,660 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Archive,
+  CheckCircle2,
+  Clock,
+  FileUp,
+  FolderSync,
+  Link2,
+  Loader2,
+  Quote,
+  RefreshCw,
+  RotateCcw,
+  XCircle,
+} from 'lucide-react';
+import type {
+  ExportImportResponse,
+  ExportSourceOption,
+  IngestJob,
+  JobsResponse,
+  JobStatus,
+  WatchInboxScanResponse,
+} from '../types/api';
+import {
+  cancelJob,
+  getJobs,
+  importExportBacklog,
+  ingestText,
+  ingestUpload,
+  ingestUrl,
+  retryJob,
+  scanWatchInbox,
+} from '../lib/api';
+import { useOffline } from '../context/OfflineContext';
+import { useToast } from './ToastRegion';
+
+type CaptureMode = 'url' | 'upload' | 'shayari';
+type QueueFilter = 'all' | JobStatus;
+
+const QUEUE_FILTERS: Array<{ key: QueueFilter; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'queued', label: 'Queued' },
+  { key: 'running', label: 'Running' },
+  { key: 'completed', label: 'Completed' },
+  { key: 'failed', label: 'Failed' },
+  { key: 'dead_letter', label: 'Dead Letter' },
+  { key: 'cancelled', label: 'Cancelled' },
+];
+
+export function ImportQueueView() {
+  const { isOnline } = useOffline();
+  const { showToast } = useToast();
+
+  // Quick Capture state (zero mandatory tagging!)
+  const [captureMode, setCaptureMode] = useState<CaptureMode>('url');
+  const [urlInput, setUrlInput] = useState('');
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [shayariText, setShayariText] = useState('');
+  const [shayariTitle, setShayariTitle] = useState('');
+  const [captureSubmitting, setCaptureSubmitting] = useState(false);
+
+  // Watch Inbox & Export Backlog state
+  const [scanningWatch, setScanningWatch] = useState(false);
+  const [lastWatchScan, setLastWatchScan] = useState<WatchInboxScanResponse | null>(null);
+  const [exportSource, setExportSource] = useState<ExportSourceOption>('auto');
+  const [exportFile, setExportFile] = useState<File | null>(null);
+  const [importingExport, setImportingExport] = useState(false);
+  const [exportSummary, setExportSummary] = useState<ExportImportResponse | null>(null);
+
+  // Live Queue state
+  const [statusFilter, setStatusFilter] = useState<QueueFilter>('all');
+  const [jobsData, setJobsData] = useState<JobsResponse | null>(null);
+  const [jobsLoading, setJobsLoading] = useState(false);
+  const [expandedErrorId, setExpandedErrorId] = useState<string | null>(null);
+  const [mutatingJobId, setMutatingJobId] = useState<string | null>(null);
+
+  const loadJobs = useCallback(
+    async (silent = false) => {
+      if (!isOnline) return;
+      if (!silent) setJobsLoading(true);
+      try {
+        const res = await getJobs({
+          status: statusFilter === 'all' ? undefined : statusFilter,
+          limit: 50,
+        });
+        setJobsData(res);
+      } catch {
+        // Offline or API error handled gracefully
+      } finally {
+        if (!silent) setJobsLoading(false);
+      }
+    },
+    [isOnline, statusFilter]
+  );
+
+  useEffect(() => {
+    void loadJobs(false);
+  }, [loadJobs]);
+
+  // Auto-poll every 3s while active jobs exist (pauses when idle or offline)
+  const activeCount =
+    (jobsData?.counts_by_status?.queued ?? 0) + (jobsData?.counts_by_status?.running ?? 0);
+
+  useEffect(() => {
+    if (!isOnline || activeCount === 0) return;
+    const id = setInterval(() => {
+      void loadJobs(true);
+    }, 3000);
+    return () => clearInterval(id);
+  }, [isOnline, activeCount, loadJobs]);
+
+  const handleQueueUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = urlInput.trim();
+    if (!trimmed) return;
+    setCaptureSubmitting(true);
+    try {
+      const res = await ingestUrl({ url: trimmed });
+      setUrlInput('');
+      showToast(res.deduplicated ? 'Already in your vault' : 'Queued URL in Mehfil');
+      void loadJobs(true);
+    } catch {
+      showToast('Could not queue URL', 'error');
+    } finally {
+      setCaptureSubmitting(false);
+    }
+  };
+
+  const handleUploadFile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uploadFile) return;
+    setCaptureSubmitting(true);
+    try {
+      const res = await ingestUpload(uploadFile);
+      setUploadFile(null);
+      showToast(res.deduplicated ? 'Exact duplicate already archived' : 'Uploaded to Mehfil');
+      void loadJobs(true);
+    } catch {
+      showToast('Upload failed', 'error');
+    } finally {
+      setCaptureSubmitting(false);
+    }
+  };
+
+  const handleSaveShayari = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = shayariText.trim();
+    if (!trimmed) return;
+    setCaptureSubmitting(true);
+    try {
+      await ingestText({
+        text: trimmed,
+        title: shayariTitle.trim() || undefined,
+        media_category: 'shayari',
+      });
+      setShayariText('');
+      setShayariTitle('');
+      showToast('Saved shayari to Mehfil');
+      void loadJobs(true);
+    } catch {
+      showToast('Could not save shayari', 'error');
+    } finally {
+      setCaptureSubmitting(false);
+    }
+  };
+
+  const handleScanWatchInbox = async () => {
+    setScanningWatch(true);
+    try {
+      const res = await scanWatchInbox();
+      setLastWatchScan(res);
+      showToast(`Watch scan complete: ${res.enqueued} queued (${res.duplicates_skipped} deduped)`);
+      void loadJobs(true);
+    } catch {
+      showToast('Watch inbox scan failed', 'error');
+    } finally {
+      setScanningWatch(false);
+    }
+  };
+
+  const handleExportUpload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!exportFile) return;
+    setImportingExport(true);
+    try {
+      const res = await importExportBacklog(exportFile, exportSource);
+      setExportSummary(res);
+      setExportFile(null);
+      showToast(`Imported ${res.enqueued} items from ${res.source_detected}`);
+      void loadJobs(true);
+    } catch {
+      showToast('Export import failed', 'error');
+    } finally {
+      setImportingExport(false);
+    }
+  };
+
+  const handleRetryJob = async (jobId: string) => {
+    setMutatingJobId(jobId);
+    try {
+      await retryJob(jobId);
+      showToast('Job re-queued');
+      void loadJobs(true);
+    } catch {
+      showToast('Could not retry job', 'error');
+    } finally {
+      setMutatingJobId(null);
+    }
+  };
+
+  const handleCancelJob = async (jobId: string) => {
+    setMutatingJobId(jobId);
+    try {
+      await cancelJob(jobId);
+      showToast('Job cancelled', 'info');
+      void loadJobs(true);
+    } catch {
+      showToast('Could not cancel job', 'error');
+    } finally {
+      setMutatingJobId(null);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-4">
+      {/* Card 1: Quick Capture (Zero Mandatory Tagging) */}
+      <section
+        aria-label="Quick Capture"
+        className="rounded-2xl border border-[#2A2622] bg-[#181614] p-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-[#F4EFE6]">Quick Capture</h2>
+            <p className="text-xs text-[#A8A095]">
+              Zero mandatory tagging — Gemini enriches mood, script, and embeddings automatically.
+            </p>
+          </div>
+          <div
+            role="tablist"
+            aria-label="Capture type"
+            className="inline-flex rounded-full border border-[#2A2622] bg-[#0E0D0C] p-1"
+          >
+            {(
+              [
+                { id: 'url', label: 'URL', icon: Link2 },
+                { id: 'upload', label: 'File', icon: FileUp },
+                { id: 'shayari', label: 'Shayari', icon: Quote },
+              ] as const
+            ).map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={captureMode === id}
+                onClick={() => setCaptureMode(id)}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
+                  captureMode === id
+                    ? 'bg-[#F59E0B] text-[#0E0D0C]'
+                    : 'text-[#A8A095] hover:text-[#F4EFE6]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-3">
+          {captureMode === 'url' && (
+            <form onSubmit={(e) => void handleQueueUrl(e)} className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="url"
+                required
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                placeholder="Paste Instagram Reel, Reddit, YouTube, or image URL..."
+                aria-label="Media URL"
+                className="min-h-[48px] flex-1 rounded-xl border border-[#2A2622] bg-[#141210] px-3.5 text-sm text-[#F4EFE6] placeholder:text-[#A8A095] focus:border-[#F59E0B] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={captureSubmitting || !isOnline}
+                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-5 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:opacity-50"
+              >
+                {captureSubmitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Link2 className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>Queue URL</span>
+              </button>
+            </form>
+          )}
+
+          {captureMode === 'upload' && (
+            <form onSubmit={(e) => void handleUploadFile(e)} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <input
+                type="file"
+                accept="image/*,video/*,audio/*"
+                aria-label="Upload media file"
+                onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+                className="min-h-[48px] flex-1 rounded-xl border border-dashed border-[#2A2622] bg-[#141210] px-3 py-2.5 text-xs text-[#F4EFE6] file:mr-3 file:rounded-lg file:border-0 file:bg-[#211E1B] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#F59E0B]"
+              />
+              <button
+                type="submit"
+                disabled={!uploadFile || captureSubmitting || !isOnline}
+                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-5 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:opacity-50"
+              >
+                <FileUp className="h-4 w-4" aria-hidden="true" />
+                <span>Upload</span>
+              </button>
+            </form>
+          )}
+
+          {captureMode === 'shayari' && (
+            <form onSubmit={(e) => void handleSaveShayari(e)} className="space-y-2.5">
+              <input
+                type="text"
+                value={shayariTitle}
+                onChange={(e) => setShayariTitle(e.target.value)}
+                placeholder="Optional title (auto-generated if left blank)"
+                aria-label="Optional shayari title"
+                className="min-h-[44px] w-full rounded-xl border border-[#2A2622] bg-[#141210] px-3.5 text-sm text-[#F4EFE6] placeholder:text-[#A8A095] focus:border-[#F59E0B] focus:outline-none"
+              />
+              <textarea
+                required
+                rows={3}
+                value={shayariText}
+                onChange={(e) => setShayariText(e.target.value)}
+                placeholder="Paste Hindi (Devanagari), Urdu (Nastaliq), or Hinglish shayari..."
+                aria-label="Shayari text"
+                className="w-full rounded-xl border border-[#2A2622] bg-[#141210] p-3 text-sm text-[#F4EFE6] placeholder:text-[#A8A095] focus:border-[#F59E0B] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={captureSubmitting || !isOnline}
+                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-5 text-sm font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:opacity-50"
+              >
+                <Quote className="h-4 w-4" aria-hidden="true" />
+                <span>Save Shayari</span>
+              </button>
+            </form>
+          )}
+        </div>
+      </section>
+
+      {/* Card 2: Watch Inbox & Official Export Backlog Importer */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section
+          aria-label="Watch Inbox"
+          className="rounded-2xl border border-[#2A2622] bg-[#181614] p-4"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#F4EFE6]">
+                <FolderSync className="h-4 w-4 text-[#2DD4BF]" aria-hidden="true" />
+                <span>Watch Inbox (Syncthing)</span>
+              </h2>
+              <p className="mt-0.5 font-mono text-[11px] text-[#A8A095]">
+                {jobsData?.watch_inbox?.dir || './watch_inbox'}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={scanningWatch || !isOnline}
+              onClick={() => void handleScanWatchInbox()}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#2DD4BF]/40 bg-[#2DD4BF]/10 px-3 text-xs font-semibold text-[#2DD4BF] hover:bg-[#2DD4BF]/20 disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${scanningWatch ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>Scan Now</span>
+            </button>
+          </div>
+
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-xl bg-[#141210] p-2">
+              <div className="font-mono text-sm font-bold text-[#F4EFE6]">
+                {jobsData?.watch_inbox?.pending_files ?? 0}
+              </div>
+              <div className="text-[11px] text-[#A8A095]">Pending</div>
+            </div>
+            <div className="rounded-xl bg-[#141210] p-2">
+              <div className="font-mono text-sm font-bold text-[#2DD4BF]">
+                {jobsData?.watch_inbox?.processed_total ?? 0}
+              </div>
+              <div className="text-[11px] text-[#A8A095]">Processed</div>
+            </div>
+            <div className="rounded-xl bg-[#141210] p-2">
+              <div className="truncate font-mono text-[11px] font-semibold text-[#F4EFE6]">
+                {jobsData?.watch_inbox?.last_scan_at
+                  ? new Date(jobsData.watch_inbox.last_scan_at).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : 'Never'}
+              </div>
+              <div className="text-[11px] text-[#A8A095]">Last Scan</div>
+            </div>
+          </div>
+
+          {lastWatchScan && (
+            <p className="mt-2.5 rounded-lg bg-[#101C1B] px-3 py-1.5 font-mono text-[11px] text-[#CCFBF1]">
+              Scanned: {lastWatchScan.scanned} · Enqueued: {lastWatchScan.enqueued} · Deduped:{' '}
+              {lastWatchScan.duplicates_skipped} · Ignored: {lastWatchScan.ignored}
+            </p>
+          )}
+        </section>
+
+        <section
+          aria-label="Official Export Backlog Importer"
+          className="rounded-2xl border border-[#2A2622] bg-[#181614] p-4"
+        >
+          <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#F4EFE6]">
+            <Archive className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
+            <span>Instagram JSON & Reddit CSV Backlog</span>
+          </h2>
+          <p className="mt-0.5 text-xs text-[#A8A095]">
+            Upload <code>saved_posts.json</code>, <code>liked_posts.json</code>,{' '}
+            <code>saved_posts.csv</code>, or export <code>.zip</code>.
+          </p>
+
+          <form onSubmit={(e) => void handleExportUpload(e)} className="mt-3 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="text-xs text-[#A8A095]" htmlFor="export-source-select">
+                Source:
+              </label>
+              <select
+                id="export-source-select"
+                value={exportSource}
+                onChange={(e) => setExportSource(e.target.value as ExportSourceOption)}
+                className="min-h-[40px] rounded-lg border border-[#2A2622] bg-[#141210] px-2.5 text-xs text-[#F4EFE6]"
+              >
+                <option value="auto">Auto-detect</option>
+                <option value="instagram">Instagram JSON</option>
+                <option value="reddit">Reddit CSV</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="file"
+                accept=".json,.csv,.zip"
+                aria-label="Export backlog file"
+                onChange={(e) => setExportFile(e.target.files?.[0] ?? null)}
+                className="min-h-[44px] flex-1 rounded-xl border border-dashed border-[#2A2622] bg-[#141210] px-3 py-2 text-xs text-[#F4EFE6] file:mr-2 file:rounded-lg file:border-0 file:bg-[#211E1B] file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-[#F59E0B]"
+              />
+              <button
+                type="submit"
+                disabled={!exportFile || importingExport || !isOnline}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-4 text-xs font-semibold text-[#0E0D0C] hover:bg-[#D97706] disabled:opacity-50"
+              >
+                {importingExport ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>Import Backlog</span>
+              </button>
+            </div>
+          </form>
+
+          {exportSummary && (
+            <div
+              data-testid="export-import-summary"
+              className="mt-3 rounded-xl border border-[#2DD4BF]/30 bg-[#101C1B] p-2.5 font-mono text-[11px] text-[#CCFBF1]"
+            >
+              <div>Source: {exportSummary.source_detected}</div>
+              <div>
+                Parsed: {exportSummary.parsed_total} | Enqueued: {exportSummary.enqueued} |
+                Duplicates Skipped: {exportSummary.duplicates_skipped} | Invalid:{' '}
+                {exportSummary.invalid_skipped}
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Card 3: Live Ingest Queue Status */}
+      <section
+        aria-label="Live Ingest Queue"
+        className="rounded-2xl border border-[#2A2622] bg-[#181614] p-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-[#F4EFE6]">Live Ingest Queue</h2>
+          <button
+            type="button"
+            onClick={() => void loadJobs(false)}
+            disabled={!isOnline || jobsLoading}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#2A2622] bg-[#211E1B] px-3 text-xs font-semibold text-[#F4EFE6]"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${jobsLoading ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>Refresh</span>
+          </button>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Queue status filters"
+          className="no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-1"
+        >
+          {QUEUE_FILTERS.map((f) => {
+            const count =
+              f.key === 'all'
+                ? Object.values(jobsData?.counts_by_status ?? {}).reduce((a, b) => a + b, 0)
+                : (jobsData?.counts_by_status?.[f.key] ?? 0);
+            const active = statusFilter === f.key;
+            return (
+              <button
+                key={f.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setStatusFilter(f.key)}
+                className={`min-h-[38px] shrink-0 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'border-[#F59E0B] bg-[#F59E0B] text-[#0E0D0C]'
+                    : 'border-[#2A2622] bg-[#141210] text-[#A8A095] hover:text-[#F4EFE6]'
+                }`}
+              >
+                {f.label} ({count})
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 space-y-2">
+          {!jobsData || jobsData.jobs.length === 0 ? (
+            <p className="rounded-xl bg-[#141210] p-4 text-center text-xs text-[#A8A095]">
+              {isOnline
+                ? 'No ingest jobs in this filter.'
+                : 'Queue status will refresh automatically when back online.'}
+            </p>
+          ) : (
+            jobsData.jobs.map((job) => (
+              <JobRow
+                key={job.id}
+                job={job}
+                isMutating={mutatingJobId === job.id}
+                errorExpanded={expandedErrorId === job.id}
+                onToggleError={() =>
+                  setExpandedErrorId((prev) => (prev === job.id ? null : job.id))
+                }
+                onRetry={() => void handleRetryJob(job.id)}
+                onCancel={() => void handleCancelJob(job.id)}
+              />
+            ))
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function JobRow({
+  job,
+  isMutating,
+  errorExpanded,
+  onToggleError,
+  onRetry,
+  onCancel,
+}: {
+  job: IngestJob;
+  isMutating: boolean;
+  errorExpanded: boolean;
+  onToggleError: () => void;
+  onRetry: () => void;
+  onCancel: () => void;
+}) {
+  const canRetry =
+    job.status === 'failed' || job.status === 'dead_letter' || job.status === 'cancelled';
+  const canCancel = job.status === 'queued' || job.status === 'running';
+
+  const statusTone: Record<JobStatus, string> = {
+    queued: 'bg-[#F59E0B]/15 text-[#F59E0B]',
+    running: 'bg-[#2DD4BF]/15 text-[#2DD4BF]',
+    completed: 'bg-emerald-500/15 text-emerald-300',
+    failed: 'bg-[#F87171]/15 text-[#F87171]',
+    dead_letter: 'bg-[#F87171]/25 text-[#FCA5A5]',
+    cancelled: 'bg-[#2A2622] text-[#A8A095]',
+  };
+
+  return (
+    <div
+      data-testid={`job-row-${job.id}`}
+      className="rounded-xl border border-[#2A2622] bg-[#141210] p-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusTone[job.status]}`}
+            >
+              {job.status === 'completed' ? (
+                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+              ) : job.status === 'queued' || job.status === 'running' ? (
+                <Clock className="h-3 w-3" aria-hidden="true" />
+              ) : (
+                <XCircle className="h-3 w-3" aria-hidden="true" />
+              )}
+              <span>{job.status}</span>
+            </span>
+            <span className="rounded bg-[#211E1B] px-1.5 py-0.5 font-mono text-[10px] text-[#A8A095]">
+              {job.source_channel}
+            </span>
+            <span className="font-mono text-[10px] text-[#A8A095]">
+              {job.attempts}/{job.max_attempts} tries
+            </span>
+          </div>
+
+          <p className="truncate text-xs text-[#F4EFE6]">
+            {job.source_url || String(job.payload?.filename ?? job.job_type)}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {canRetry && (
+            <button
+              type="button"
+              disabled={isMutating}
+              onClick={onRetry}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-3 text-xs font-semibold text-[#F59E0B] hover:bg-[#F59E0B]/25"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          )}
+          {canCancel && (
+            <button
+              type="button"
+              disabled={isMutating}
+              onClick={onCancel}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[#2A2622] bg-[#211E1B] px-3 text-xs font-semibold text-[#A8A095] hover:text-[#F87171]"
+            >
+              <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Cancel</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {job.last_error && (
+        <div className="mt-2">
+          <button
+            type="button"
+            onClick={onToggleError}
+            className="text-left font-mono text-[11px] text-[#F87171] hover:underline"
+          >
+            {errorExpanded
+              ? job.last_error
+              : `${job.last_error.slice(0, 96)}${job.last_error.length > 96 ? '…' : ''}`}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
