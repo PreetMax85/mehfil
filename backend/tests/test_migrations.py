@@ -31,6 +31,8 @@ async def test_migrations_applied_and_recorded(
         "004_search_indexes_and_triggers.sql",
         "005_ingest_queue.sql",
         "006_normalized_hinglish_stored.sql",
+        "007_queue_seq_and_drop_redundant_trgm.sql",
+        "008_trending_drops.sql",
     ]
     for r in rows:
         assert len(r["checksum"]) == 64
@@ -40,8 +42,8 @@ async def test_migrations_applied_and_recorded(
 async def test_migrations_idempotent(test_dsn: str) -> None:
     summary = await apply_migrations(test_dsn)
     assert summary.applied == []
-    assert len(summary.skipped) == 6
-    assert summary.total_in_dir == 6
+    assert len(summary.skipped) == 8
+    assert summary.total_in_dir == 8
 
 
 async def test_migration_checksum_drift_raises(test_dsn: str, tmp_path: Path) -> None:
@@ -98,6 +100,7 @@ async def test_all_tables_and_indexes_exist(
         "collections",
         "collection_items",
         "ingest_jobs",
+        "trending_drops",
         "domain_throttle",
         "schema_migrations",
     }
@@ -106,7 +109,7 @@ async def test_all_tables_and_indexes_exist(
     expected_indexes = {
         "idx_items_search_tsv",
         "idx_items_platform_metadata",
-        "idx_items_hinglish_trgm",
+        "idx_items_normalized_hinglish_trgm",
         "idx_items_embedding_hnsw",
         "idx_items_content_sha256",
         "idx_items_canonical_url",
@@ -114,8 +117,11 @@ async def test_all_tables_and_indexes_exist(
         "idx_ingest_jobs_claim",
         "idx_ingest_jobs_active_dedup",
         "idx_ingest_jobs_one_running_external_domain",
+        "idx_ingest_jobs_created_seq",
+        "idx_trending_drops_status_score",
     }
     assert expected_indexes.issubset(indexes)
+    assert "idx_items_hinglish_trgm" not in indexes
 
 
 async def test_schema_check_constraints(

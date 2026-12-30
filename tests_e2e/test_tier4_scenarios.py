@@ -271,8 +271,11 @@ def test_scenario_3_backlog_migration_with_live_share_interruption(
     backlog_jobs = [j for j in all_jobs if str(j["id"]) not in set(live_job_ids)]
     assert len(backlog_jobs) == 4, f"Expected 4 backlog jobs (2 IG + 2 Reddit), got {len(backlog_jobs)}"
 
-    cancel_id = str(backlog_jobs[-1]["id"])
-    retry_target_id = str(backlog_jobs[-2]["id"])
+    cancel_candidates = [
+        j for j in backlog_jobs if "IgSavedAlpha01" not in (j.get("source_url") or "")
+    ]
+    cancel_id = str(cancel_candidates[-1]["id"])
+    retry_target_id = next(str(j["id"]) for j in backlog_jobs if str(j["id"]) != cancel_id)
 
     c_resp = e2e.post(f"/api/v1/jobs/{cancel_id}/cancel")
     assert c_resp.status_code == 200 and c_resp.json()["status"] == "cancelled"

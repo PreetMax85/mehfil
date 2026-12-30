@@ -197,4 +197,52 @@ describe('Vault v1.1 Zero-Bloat Power Features', () => {
       );
     });
   });
+
+  it('shows Relevant sort label during search, toggles off active Mood Space, and loads page 2 via Load more', async () => {
+    const user = userEvent.setup();
+    const first = makeItem({ id: 'pg-1', title: 'Page One Item' });
+    const second = makeItem({ id: 'pg-2', title: 'Page Two Item' });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/v1/search')) {
+        if (url.includes('offset=1')) {
+          return new Response(
+            JSON.stringify({ ...makeSearchResponse([second]), total: 2 }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({ ...makeSearchResponse([first]), total: 2 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Page One Item')).toBeInTheDocument();
+    });
+
+    // Load more appends second page item
+    const loadMoreBtn = screen.getByRole('button', { name: /Load more \(1 remaining\)/i });
+    await user.click(loadMoreBtn);
+    await waitFor(() => {
+      expect(screen.getByText('Page Two Item')).toBeInTheDocument();
+    });
+
+    // Sort label switches from Recent to Relevant while searching
+    expect(screen.getByRole('button', { name: 'Recent' })).toBeInTheDocument();
+    const searchInput = screen.getByRole('searchbox', { name: /Search vault/i });
+    await user.type(searchInput, 'chai');
+    expect(screen.getByRole('button', { name: 'Relevant' })).toBeInTheDocument();
+
+    // Pin and toggle off active Mood Space
+    await user.click(await screen.findByRole('button', { name: 'Pin Space' }));
+    const chip = await screen.findByRole('button', { name: 'chai' });
+    await user.click(chip);
+    expect(searchInput).toHaveValue('');
+  });
 });

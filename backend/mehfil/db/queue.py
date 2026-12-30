@@ -494,7 +494,7 @@ async def list_jobs(
             FROM ingest_jobs
             WHERE (%(status)s::text IS NULL OR status = %(status)s::text)
               AND (%(source_channel)s::text IS NULL OR source_channel = %(source_channel)s::text)
-            ORDER BY created_at DESC, id ASC
+            ORDER BY created_at DESC, seq DESC
             LIMIT %(limit)s OFFSET %(offset)s
             """,
             {

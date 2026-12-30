@@ -222,10 +222,36 @@ def parse_reddit_csv(raw_bytes: bytes, *, filename: str = "") -> ExportParseResu
     )
 
 
+DEFAULT_MAX_UNCOMPRESSED_EXPORT_BYTES = 50 * 1024 * 1024
+
+
+def _read_zip_member_bounded(
+    zf: zipfile.ZipFile,
+    info: zipfile.ZipInfo,
+    remaining_bytes: int,
+) -> bytes | None:
+    if remaining_bytes <= 0 or info.file_size > remaining_bytes:
+        return None
+    chunks: list[bytes] = []
+    total = 0
+    with zf.open(info, "r") as stream:
+        while True:
+            chunk = stream.read(65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > remaining_bytes:
+                return None
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def parse_export_payload(
     raw_bytes: bytes,
     filename: str = "",
     source: str = "auto",
+    *,
+    max_uncompressed_bytes: int = DEFAULT_MAX_UNCOMPRESSED_EXPORT_BYTES,
 ) -> ExportParseResult:
     """Auto-detect and parse Instagram JSON, Reddit CSV, or ZIP bundle exports."""
     fname = (filename or "").lower()
@@ -237,6 +263,7 @@ def parse_export_payload(
                 combined_entries: list[ExportEntry] = []
                 total_invalid = 0
                 sources_seen: set[str] = set()
+                bytes_used = 0
                 for info in zf.infolist():
                     if info.is_dir() or "__MACOSX/" in info.filename:
                         continue
@@ -248,8 +275,18 @@ def parse_export_payload(
                         continue
                     if src == "reddit" and not inner_name.endswith(".csv"):
                         continue
-                    inner_bytes = zf.read(info.filename)
-                    sub = parse_export_payload(inner_bytes, filename=inner_name, source=src)
+                    remaining = max_uncompressed_bytes - bytes_used
+                    inner_bytes = _read_zip_member_bounded(zf, info, remaining)
+                    if inner_bytes is None:
+                        total_invalid += 1
+                        continue
+                    bytes_used += len(inner_bytes)
+                    sub = parse_export_payload(
+                        inner_bytes,
+                        filename=inner_name,
+                        source=src,
+                        max_uncompressed_bytes=max(0, max_uncompressed_bytes - bytes_used),
+                    )
                     if sub.entries:
                         sources_seen.add(sub.source_detected)
                     combined_entries.extend(sub.entries)

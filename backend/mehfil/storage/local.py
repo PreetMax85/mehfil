@@ -135,21 +135,23 @@ class LocalDiskBlobStorage:
             raise ValueError(f"Invalid byte range [{start}, {end}]")
         target = self.resolve_key(key)
         remaining = (end - start) + 1
-        offset = start
 
-        def _read_chunk(pos: int, size: int) -> bytes:
-            with open(target, "rb") as fh:
-                fh.seek(pos)
-                return fh.read(size)
+        def _open_and_seek():
+            fh = open(target, "rb")
+            fh.seek(start)
+            return fh
 
-        while remaining > 0:
-            to_read = min(chunk_size, remaining)
-            chunk = await asyncio.to_thread(_read_chunk, offset, to_read)
-            if not chunk:
-                break
-            offset += len(chunk)
-            remaining -= len(chunk)
-            yield chunk
+        fh = await asyncio.to_thread(_open_and_seek)
+        try:
+            while remaining > 0:
+                to_read = min(chunk_size, remaining)
+                chunk = await asyncio.to_thread(fh.read, to_read)
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+                yield chunk
+        finally:
+            await asyncio.to_thread(fh.close)
 
     async def stat(self, key: str) -> BlobMeta | None:
         clean_key = validate_storage_key(key)

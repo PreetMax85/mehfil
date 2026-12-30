@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
 import logging
 import os
 import signal
@@ -14,6 +15,7 @@ from mehfil.config import Settings, get_settings
 from mehfil.db.pool import open_pool_with_migrations
 from mehfil.db.queue import claim_next_job, listen_for_jobs, reap_stale_locks
 from mehfil.ingestion.telegram_bot import TelegramBotAdapter
+from mehfil.ingestion.trending import get_latest_trending_fetch_at, refresh_trending_drops
 from mehfil.ingestion.watch_inbox import scan_watch_inbox
 from mehfil.storage.factory import create_blob_storage
 from mehfil.worker.handlers import process_job
@@ -101,6 +103,38 @@ class WorkerRunner:
             except Exception as exc:
                 logger.warning("Watch inbox poll error: %s", exc)
 
+    async def _trending_loop(self, pool: Any) -> None:
+        # Wait briefly on startup so restarts never hammer Reddit
+        try:
+            await asyncio.wait_for(self.stop_event.wait(), timeout=60.0)
+            return
+        except TimeoutError:
+            pass
+
+        poll_interval_seconds = self.settings.trending_poll_hours * 3600.0
+        while not self.stop_event.is_set():
+            try:
+                async with pool.connection() as conn:
+                    latest = await get_latest_trending_fetch_at(conn)
+                    now = datetime.now(timezone.utc)
+                    is_stale = latest is None or (now - latest).total_seconds() >= poll_interval_seconds
+                    if is_stale:
+                        res = await refresh_trending_drops(conn, self.settings)
+                        logger.info(
+                            "Weekly trending refresh complete (fetched=%d, added=%d, skipped=%d)",
+                            res["fetched"],
+                            res["added"],
+                            res["skipped"],
+                        )
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                logger.warning("Weekly trending refresh error: %s", exc)
+            try:
+                await asyncio.wait_for(self.stop_event.wait(), timeout=21600.0)
+            except TimeoutError:
+                pass
+
     async def _consumer_loop(
         self,
         slot: int,
@@ -179,6 +213,10 @@ class WorkerRunner:
             asyncio.create_task(self._reaper_loop(pool), name="mehfil-reaper"),
             asyncio.create_task(self._watch_inbox_loop(pool), name="mehfil-watch-inbox"),
         ]
+        if self.settings.trending_enabled and self.settings.downloader_mode != "mock":
+            aux_tasks.append(
+                asyncio.create_task(self._trending_loop(pool), name="mehfil-trending")
+            )
         if telegram.enabled:
             aux_tasks.append(
                 asyncio.create_task(

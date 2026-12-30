@@ -5,12 +5,16 @@ import {
   flushPendingShares,
   getAllPendingShares,
   getAllPocketItems,
+  getAllVaultCacheItems,
+  getPocketCacheBytes,
   getPocketMediaBlob,
   POCKET_DECK_DB_NAME,
   putPocketItem,
   putPocketMediaBlob,
   removePocketItem,
+  replaceVaultCacheItems,
   resetPocketDeckDbForTests,
+  searchOfflineVault,
   searchPocketDeckOffline,
 } from '../lib/pocketDeckDb';
 import { makeHindiShayari, makeItem, makeUrduShayari } from './fixtures';
@@ -140,5 +144,82 @@ describe('pocketDeckDb (mehfil_pocket_v1 IndexedDB)', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ status: 'queued' }), { status: 202 }));
     const result2 = await flushPendingShares({ fetchFn: fetchFn2 });
     expect(result2).toEqual({ flushed: 1, dropped: 0, remaining: 0 });
+  });
+
+  it('supports vault_cache v2 sync, deduplicated searchOfflineVault, thumbnail-only blobs, and clearPocketDeck', async () => {
+    const pinnedMeme = makeItem({
+      id: 'shared-id',
+      title: 'Pinned Chai Meme',
+      media_category: 'meme',
+      is_favorite: true,
+      romanized_hinglish: 'chai pe charcha',
+    });
+    const unpinnedShayari = makeHindiShayari({
+      id: 'vault-s1',
+      title: 'Unpinned Rain Shayari',
+      is_favorite: false,
+      is_pinned_offline: false,
+    });
+    const unpinnedVideo = makeItem({
+      id: 'vault-v1',
+      title: 'Unpinned Cricket Clip',
+      media_category: 'video_clip',
+      mime_type: 'video/mp4',
+      media_id: 'med-v1',
+      is_favorite: false,
+      is_pinned_offline: false,
+    });
+
+    await putPocketItem(pinnedMeme, { blobCached: true });
+    await replaceVaultCacheItems([
+      { ...pinnedMeme, title: 'Stale Vault Copy' },
+      unpinnedShayari,
+      unpinnedVideo,
+    ]);
+
+    // Store thumbnail-only record (blob: null) for unpinned video
+    await putPocketMediaBlob({
+      item_id: unpinnedVideo.id,
+      media_id: 'med-v1',
+      blob: null,
+      thumb_blob: new Blob(['tiny-thumb'], { type: 'image/jpeg' }),
+      mime_type: 'video/mp4',
+      filename: 'cricket.mp4',
+      file_size_bytes: 0,
+      cached_at: new Date().toISOString(),
+    });
+
+    // Thumbnail-only record counts thumb bytes but does NOT mark video as full blob_cached
+    const cacheBytes = await getPocketCacheBytes();
+    expect(cacheBytes).toBe('tiny-thumb'.length);
+    const syncedRows = await getAllVaultCacheItems();
+    expect(syncedRows.find((r) => r.id === 'vault-v1')?.blob_cached).toBe(false);
+    expect(syncedRows.find((r) => r.id === 'vault-s1')?.blob_cached).toBe(true);
+
+    // Pocket Deck view search stays restricted to pinned items
+    const pocketOnly = await searchPocketDeckOffline('', 'all');
+    expect(pocketOnly.map((r) => r.item.id)).toEqual(['shared-id']);
+
+    // searchOfflineVault merges both stores, deduplicating and preferring Pocket Deck entry
+    const merged = await searchOfflineVault('', 'all');
+    expect(merged.map((r) => r.item.id).sort()).toEqual(['shared-id', 'vault-s1', 'vault-v1']);
+    expect(merged.find((r) => r.item.id === 'shared-id')?.item.title).toBe('Pinned Chai Meme');
+
+    // Hinglish search finds unpinned shayari offline
+    const shayariHits = await searchOfflineVault('pyar intzaar', 'shayaris');
+    expect(shayariHits.map((r) => r.item.id)).toEqual(['vault-s1']);
+
+    // clearPocketDeck wipes vault_cache too while preserving pending_shares
+    await addPendingShare({
+      title: 'Keep Me',
+      text: 'https://example.com/keep',
+      url: 'https://example.com/keep',
+      files: [],
+      created_at: new Date().toISOString(),
+    });
+    await clearPocketDeck();
+    expect(await getAllVaultCacheItems()).toHaveLength(0);
+    expect(await getAllPocketItems()).toHaveLength(0);
+    expect(await getAllPendingShares()).toHaveLength(1);
   });
 });

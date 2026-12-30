@@ -71,6 +71,12 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_allowed_user_ids: str = ""
 
+    # --- Weekly Trending Drop ---
+    trending_enabled: bool = True
+    trending_subreddits: str = "IndianMemeTemplates,indiamemes,DesiVideoMemes,bollywoodmemes,memes"
+    trending_poll_hours: float = Field(default=168.0, gt=0.0)
+    trending_max_per_refresh: int = Field(default=12, ge=1, le=50)
+
     # --- API / Server / CORS ---
     api_host: str = "0.0.0.0"
     api_port: int = 8000
@@ -87,7 +93,7 @@ class Settings(BaseSettings):
     rrf_w_trgm: float = Field(default=1.0, ge=0.0)
     trgm_word_similarity_threshold: float = Field(default=0.30, ge=0.0, le=1.0)
     hnsw_ef_search: int = Field(default=80, ge=1)
-    search_candidate_limit: int = Field(default=100, ge=1)
+    search_candidate_limit: int = Field(default=80, ge=1)
     phash_default_max_distance: int = Field(default=8, ge=0, le=64)
 
     # --- Computed Properties ---
@@ -123,6 +129,18 @@ class Settings(BaseSettings):
             if raw:
                 ids.add(int(raw))
         return ids
+
+    @property
+    def trending_subreddits_list(self) -> list[str]:
+        subs: list[str] = []
+        for raw in self.trending_subreddits.split(","):
+            cleaned = raw.strip()
+            if cleaned.lower().startswith("r/"):
+                cleaned = cleaned[2:]
+            cleaned = cleaned.strip("/")
+            if cleaned and cleaned not in subs:
+                subs.append(cleaned)
+        return subs
 
 
 @lru_cache(maxsize=1)

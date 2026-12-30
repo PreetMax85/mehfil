@@ -254,4 +254,158 @@ describe('ImportQueueView & ShareTargetView', () => {
       expect(screen.getByText('Queued in Mehfil')).toBeInTheDocument();
     });
   });
+
+  it('hides Cancel button for running jobs and shows it for failed jobs', async () => {
+    const response: JobsResponse = {
+      ...sampleJobsResponse,
+      jobs: [
+        { ...sampleJobsResponse.jobs[0], id: 'job-run-1', status: 'running' },
+        { ...sampleJobsResponse.jobs[0], id: 'job-fail-1', status: 'failed' },
+      ],
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/v1/trending?')) {
+        return new Response(
+          JSON.stringify({ drops: [], pending_count: 0, last_refreshed_at: null }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify(response), { status: 200 });
+    });
+
+    render(
+      <ToastProvider>
+        <OfflineProvider>
+          <ImportQueueView />
+        </OfflineProvider>
+      </ToastProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('job-row-job-run-1')).toBeInTheDocument();
+      expect(screen.getByTestId('job-row-job-fail-1')).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId('job-row-job-run-1')).not.toHaveTextContent('Cancel');
+    expect(screen.getByTestId('job-row-job-fail-1')).toHaveTextContent('Cancel');
+  });
+
+  it('renders Weekly Trending Drop and supports Refresh, Keep, and Skip actions', async () => {
+    const user = userEvent.setup();
+    const drops = [
+      {
+        id: 'drop-1',
+        source: 'reddit',
+        source_label: 'r/indiamemes',
+        external_id: 'ext-1',
+        canonical_url: 'https://www.reddit.com/r/indiamemes/comments/1/test',
+        title: 'Chai Meeting Meme',
+        media_category: 'meme',
+        preview_url: null,
+        media_url: null,
+        score: 1200,
+        status: 'pending',
+        ingest_job_id: null,
+        fetched_at: '2026-12-30T00:00:00Z',
+        reviewed_at: null,
+      },
+      {
+        id: 'drop-2',
+        source: 'giphy',
+        source_label: 'Giphy Trending',
+        external_id: 'ext-2',
+        canonical_url: 'https://giphy.com/gifs/mehfil-2',
+        title: 'Dramatic Zoom GIF',
+        media_category: 'gif',
+        preview_url: null,
+        media_url: null,
+        score: 900,
+        status: 'pending',
+        ingest_job_id: null,
+        fetched_at: '2026-12-30T00:00:00Z',
+        reviewed_at: null,
+      },
+    ];
+    const onTrendingCountChange = vi.fn();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/v1/jobs?')) {
+        return new Response(JSON.stringify(sampleJobsResponse), { status: 200 });
+      }
+      if (url.startsWith('/api/v1/trending?')) {
+        return new Response(
+          JSON.stringify({
+            drops,
+            pending_count: drops.length,
+            last_refreshed_at: '2026-12-30T00:00:00Z',
+          }),
+          { status: 200 }
+        );
+      }
+      if (url === '/api/v1/trending/refresh') {
+        return new Response(
+          JSON.stringify({ fetched: 2, added: 1, skipped: 1, pending_count: 2 }),
+          { status: 200 }
+        );
+      }
+      if (url === '/api/v1/trending/drop-1/keep') {
+        return new Response(
+          JSON.stringify({ drop_id: 'drop-1', status: 'kept', job_id: 'j-keep-1' }),
+          { status: 200 }
+        );
+      }
+      if (url === '/api/v1/trending/drop-2/dismiss') {
+        return new Response(
+          JSON.stringify({ drop_id: 'drop-2', status: 'dismissed' }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    render(
+      <ToastProvider>
+        <OfflineProvider>
+          <ImportQueueView onTrendingCountChange={onTrendingCountChange} />
+        </OfflineProvider>
+      </ToastProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('trending-drop-drop-1')).toBeInTheDocument();
+      expect(screen.getByTestId('trending-drop-drop-2')).toBeInTheDocument();
+    });
+    expect(onTrendingCountChange).toHaveBeenCalledWith(2);
+
+    // Refresh Drop
+    await user.click(screen.getByRole('button', { name: /Refresh Drop/i }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/v1/trending/refresh',
+        expect.objectContaining({ method: 'POST' })
+      );
+    });
+
+    // Keep drop-1
+    await user.click(screen.getByRole('button', { name: 'Keep Chai Meeting Meme' }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/v1/trending/drop-1/keep',
+        expect.objectContaining({ method: 'POST' })
+      );
+      expect(screen.queryByTestId('trending-drop-drop-1')).not.toBeInTheDocument();
+    });
+
+    // Skip drop-2
+    await user.click(screen.getByRole('button', { name: 'Skip Dramatic Zoom GIF' }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/v1/trending/drop-2/dismiss',
+        expect.objectContaining({ method: 'POST' })
+      );
+      expect(screen.queryByTestId('trending-drop-drop-2')).not.toBeInTheDocument();
+    });
+  });
 });

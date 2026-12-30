@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -9,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from mehfil.db.repositories import ALLOWED_MEDIA_CATEGORIES, slugify_tag
 from mehfil.db.search import SearchResponse, SortMode, hybrid_search
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["search"])
 
 
@@ -56,7 +59,15 @@ async def search_vault(
     clean_q = q.replace("\x00", " ").strip()
     cat_list = parse_categories_param(category, categories)
 
-    q_vec = await ai_provider.embed_text(clean_q) if clean_q else None
+    q_vec = None
+    if clean_q:
+        try:
+            q_vec = await asyncio.wait_for(ai_provider.embed_text(clean_q), timeout=5.0)
+        except Exception as exc:
+            logger.warning(
+                "Query embedding failed (%s); falling back to FTS + Hinglish trigram",
+                exc,
+            )
 
     async with pool.connection() as conn:
         result = await hybrid_search(

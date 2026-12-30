@@ -61,6 +61,7 @@ async def clean_db(
               tags,
               item_transcripts,
               item_media,
+              trending_drops,
               ingest_jobs,
               items
             RESTART IDENTITY CASCADE

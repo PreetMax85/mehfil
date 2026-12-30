@@ -53,6 +53,29 @@ def _safe_filename(raw_name: str | None) -> str:
     return cleaned or "upload.bin"
 
 
+async def _read_upload_bounded(
+    upload: UploadFile | StarletteUploadFile,
+    max_bytes: int,
+    *,
+    label: str = "MAX_UPLOAD_MB",
+) -> bytes:
+    """Stream upload in 64 KB chunks and fail fast with HTTP 413 if over max_bytes."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File exceeds {label} ({max_bytes // (1024 * 1024)} MB).",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 async def _ingest_uploaded_bytes(
     request: Request,
     *,
@@ -116,6 +139,8 @@ async def _ingest_uploaded_bytes(
         meta = await probe_media_bytes(data, mime_type, filename)
         width, height, duration_ms = meta["width"], meta["height"], meta["duration_ms"]
 
+    title_was_auto = not bool((title or "").strip())
+    category_was_auto = not bool(media_category)
     eff_category = media_category or detect_media_category(mime_type, filename)
     eff_title = (title or "").strip() or Path(filename).stem.replace("_", " ").replace("-", " ").title() or "Uploaded Media"
     primary_role = "audio" if mime_type.startswith("audio/") else "playable"
@@ -183,6 +208,8 @@ async def _ingest_uploaded_bytes(
                 "title_hint": eff_title,
                 "text_hint": user_note,
                 "media_category_hint": eff_category,
+                "title_was_auto": title_was_auto,
+                "category_was_auto": category_was_auto,
             },
             max_attempts=settings.worker_max_attempts,
         )
@@ -332,7 +359,8 @@ async def ingest_upload_route(
     user_note: str = Form(default=""),
     media_category: str | None = Form(default=None),
 ) -> JSONResponse:
-    data = await file.read()
+    settings = request.app.state.settings
+    data = await _read_upload_bounded(file, settings.max_upload_mb * 1024 * 1024)
     body, status_code = await _ingest_uploaded_bytes(
         request,
         data=data,
@@ -394,8 +422,10 @@ async def ingest_share_route(request: Request) -> JSONResponse:
         job_ids: list[str] = []
         last_item_id: str | None = None
         all_deduped = True
+        settings = request.app.state.settings
+        max_bytes = settings.max_upload_mb * 1024 * 1024
         for f in files:
-            data = await f.read()
+            data = await _read_upload_bounded(f, max_bytes)
             res, _ = await _ingest_uploaded_bytes(
                 request,
                 data=data,
@@ -510,7 +540,9 @@ async def import_export_route(
 ) -> ExportImportResponse:
     settings = request.app.state.settings
     pool = request.app.state.pool
-    raw_bytes = await file.read()
+    raw_bytes = await _read_upload_bounded(
+        file, 50 * 1024 * 1024, label="MAX_EXPORT_MB"
+    )
     parse_result = parse_export_payload(
         raw_bytes,
         filename=file.filename or "",

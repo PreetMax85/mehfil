@@ -300,3 +300,42 @@ export interface StatsResponse {
   pinned_offline_count: number;
   queue_pending_count: number;
 }
+
+export type TrendingSource = 'reddit' | 'giphy' | 'mock';
+export type TrendingStatus = 'pending' | 'kept' | 'dismissed';
+
+export interface TrendingDrop {
+  id: string;
+  source: TrendingSource;
+  source_label: string;
+  external_id: string;
+  canonical_url: string;
+  title: string;
+  media_category: MediaCategory;
+  preview_url: string | null;
+  media_url: string | null;
+  score: number;
+  status: TrendingStatus;
+  ingest_job_id: string | null;
+  fetched_at: string | null;
+  reviewed_at: string | null;
+}
+
+export interface TrendingListResponse {
+  drops: TrendingDrop[];
+  pending_count: number;
+  last_refreshed_at: string | null;
+}
+
+export interface TrendingRefreshResponse {
+  fetched: number;
+  added: number;
+  skipped: number;
+  pending_count: number;
+}
+
+export interface TrendingActionResponse {
+  drop_id: string;
+  status: TrendingStatus;
+  job_id?: string | null;
+}

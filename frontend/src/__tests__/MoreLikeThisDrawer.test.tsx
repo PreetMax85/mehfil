@@ -158,4 +158,79 @@ describe('MoreLikeThisDrawer (<dialog> Vault pgvector + Discover Giphy)', () => 
       expect(screen.getByText('84% match')).toBeInTheDocument();
     });
   });
+
+  it('shows offline notice without fetching when isOnline is false', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const source = makeItem({ id: 'src-off', title: 'Offline Source' });
+
+    render(
+      <ToastProvider>
+        <MediaPlaybackProvider>
+          <MoreLikeThisDrawer
+            sourceItem={source}
+            onClose={vi.fn()}
+            cachedItemIds={new Set()}
+            cachingItemIds={new Set()}
+            blobVersion={0}
+            isOnline={false}
+            onToggleFavorite={vi.fn()}
+            onSelectSource={vi.fn()}
+          />
+        </MediaPlaybackProvider>
+      </ToastProvider>
+    );
+
+    expect(screen.getByTestId('similar-offline-notice')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('shows empty state when Giphy is enabled but returns zero external and internal matches', async () => {
+    const user = userEvent.setup();
+    const source = makeItem({ id: 'src-empty', title: 'Unique Meme' });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/similar')) {
+        return new Response(
+          JSON.stringify({ source_item_id: 'src-empty', sql_latency_ms: 1.0, items: [] }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/discover')) {
+        return new Response(
+          JSON.stringify({
+            source: 'giphy',
+            giphy_enabled: true,
+            query_used: 'unique meme',
+            fallback_reason: null,
+            external_items: [],
+            internal_items: [],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    render(
+      <ToastProvider>
+        <MediaPlaybackProvider>
+          <MoreLikeThisDrawer
+            sourceItem={source}
+            onClose={vi.fn()}
+            cachedItemIds={new Set()}
+            cachingItemIds={new Set()}
+            blobVersion={0}
+            onToggleFavorite={vi.fn()}
+            onSelectSource={vi.fn()}
+          />
+        </MediaPlaybackProvider>
+      </ToastProvider>
+    );
+
+    await user.click(screen.getByRole('tab', { name: /Discover \(Giphy\)/i }));
+    await waitFor(() => {
+      expect(screen.getByText('No discovery matches found for this item yet.')).toBeInTheDocument();
+    });
+  });
 });

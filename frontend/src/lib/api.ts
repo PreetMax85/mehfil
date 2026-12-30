@@ -20,6 +20,10 @@ import type {
   SourceChannel,
   StatsResponse,
   TextIngestResponse,
+  TrendingActionResponse,
+  TrendingListResponse,
+  TrendingRefreshResponse,
+  TrendingStatus,
   UploadIngestResponse,
   UrlIngestResponse,
   VaultSortMode,
@@ -223,6 +227,12 @@ export async function togglePinOffline(
   });
 }
 
+export async function deleteItem(itemId: string): Promise<void> {
+  await apiFetch<void>(`/items/${encodeURIComponent(itemId)}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function recordItemShared(itemId: string): Promise<SharedTelemetryResponse | null> {
   try {
     return await apiFetch<SharedTelemetryResponse>(
@@ -346,4 +356,35 @@ export async function getStats(signal?: AbortSignal): Promise<StatsResponse> {
 
 export async function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
   return apiFetch<HealthResponse>('/health', { signal });
+}
+
+export async function getTrendingDrops(params?: {
+  status?: TrendingStatus | 'all';
+  limit?: number;
+  signal?: AbortSignal;
+}): Promise<TrendingListResponse> {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  qs.set('limit', String(params?.limit ?? 20));
+  return apiFetch<TrendingListResponse>(`/trending?${qs.toString()}`, {
+    signal: params?.signal,
+  });
+}
+
+export async function refreshTrendingDrops(): Promise<TrendingRefreshResponse> {
+  return apiFetch<TrendingRefreshResponse>('/trending/refresh', {
+    method: 'POST',
+  });
+}
+
+export async function keepTrendingDrop(dropId: string): Promise<TrendingActionResponse> {
+  return apiFetch<TrendingActionResponse>(`/trending/${encodeURIComponent(dropId)}/keep`, {
+    method: 'POST',
+  });
+}
+
+export async function dismissTrendingDrop(dropId: string): Promise<TrendingActionResponse> {
+  return apiFetch<TrendingActionResponse>(`/trending/${encodeURIComponent(dropId)}/dismiss`, {
+    method: 'POST',
+  });
 }
