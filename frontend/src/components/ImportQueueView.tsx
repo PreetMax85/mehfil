@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Archive,
   CheckCircle2,
@@ -73,27 +73,36 @@ export function ImportQueueView() {
   const [expandedErrorId, setExpandedErrorId] = useState<string | null>(null);
   const [mutatingJobId, setMutatingJobId] = useState<string | null>(null);
 
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const exportInputRef = useRef<HTMLInputElement | null>(null);
+
   const loadJobs = useCallback(
-    async (silent = false) => {
+    async (silent = false, signal?: AbortSignal) => {
       if (!isOnline) return;
       if (!silent) setJobsLoading(true);
       try {
         const res = await getJobs({
           status: statusFilter === 'all' ? undefined : statusFilter,
           limit: 50,
+          signal,
         });
-        setJobsData(res);
-      } catch {
+        if (!signal?.aborted) {
+          setJobsData(res);
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
         // Offline or API error handled gracefully
       } finally {
-        if (!silent) setJobsLoading(false);
+        if (!silent && !signal?.aborted) setJobsLoading(false);
       }
     },
     [isOnline, statusFilter]
   );
 
   useEffect(() => {
-    void loadJobs(false);
+    const controller = new AbortController();
+    void loadJobs(false, controller.signal);
+    return () => controller.abort();
   }, [loadJobs]);
 
   // Auto-poll every 3s while active jobs exist (pauses when idle or offline)
@@ -132,6 +141,7 @@ export function ImportQueueView() {
     try {
       const res = await ingestUpload(uploadFile);
       setUploadFile(null);
+      if (uploadInputRef.current) uploadInputRef.current.value = '';
       showToast(res.deduplicated ? 'Exact duplicate already archived' : 'Uploaded to Mehfil');
       void loadJobs(true);
     } catch {
@@ -295,6 +305,7 @@ export function ImportQueueView() {
           {captureMode === 'upload' && (
             <form onSubmit={(e) => void handleUploadFile(e)} className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <input
+                ref={uploadInputRef}
                 type="file"
                 accept="image/*,video/*,audio/*"
                 aria-label="Upload media file"
@@ -440,6 +451,7 @@ export function ImportQueueView() {
 
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
+                ref={exportInputRef}
                 type="file"
                 accept=".json,.csv,.zip"
                 aria-label="Export backlog file"
@@ -609,6 +621,17 @@ function JobRow({
             <span className="font-mono text-[10px] text-[#A8A095]">
               {job.attempts}/{job.max_attempts} tries
             </span>
+            {job.status === 'queued' &&
+              job.run_after &&
+              new Date(job.run_after).getTime() > Date.now() + 5000 && (
+                <span className="rounded bg-[#F59E0B]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#F59E0B]">
+                  Scheduled{' '}
+                  {new Date(job.run_after).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              )}
           </div>
 
           <p className="truncate text-xs text-[#F4EFE6]">

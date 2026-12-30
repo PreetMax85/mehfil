@@ -215,9 +215,9 @@ def test_pair_export_backlog_priority_vs_live_share_preemption(
             )
         ]
         assert backlog_prios, "Expected backlog jobs in ingest_jobs"
-        # Lower numeric priority (e.g. 10 vs 100) runs first; verify live differs in urgent direction
-        assert live_prio != max(backlog_prios) or live_prio <= min(backlog_prios), (
-            f"Expected live share priority ({live_prio}) to be more urgent than backlog ({backlog_prios})"
+        # Lower numeric priority (e.g. 10 vs 100) runs first; verify live is strictly more urgent
+        assert live_prio < min(backlog_prios), (
+            f"Expected live share priority ({live_prio}) to be strictly more urgent than backlog ({backlog_prios})"
         )
 
     # Drain ONLY immediately-due jobs (only_due=True): live share must complete promptly

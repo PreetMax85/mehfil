@@ -1,0 +1,146 @@
+[
+  {
+    "id": "hv-1",
+    "stratum": "hinglish_variants",
+    "query": "pyar shairi",
+    "relevant_slugs": ["shayari-dev-mohabbat", "shayari-dev-intezaar", "shayari-urdu-mohabbat-intezaar"]
+  },
+  {
+    "id": "hv-2",
+    "stratum": "hinglish_variants",
+    "query": "intezar mohabat",
+    "relevant_slugs": ["shayari-dev-intezaar", "shayari-urdu-mohabbat-intezaar", "shayari-dev-mohabbat"]
+  },
+  {
+    "id": "hv-3",
+    "stratum": "hinglish_variants",
+    "query": "barish garma chai",
+    "relevant_slugs": ["shayari-dev-barish-chai", "meme-chai-samosa-rain", "video-street-cutting-chai"]
+  },
+  {
+    "id": "hv-4",
+    "stratum": "hinglish_variants",
+    "query": "dosti yaari mehfil",
+    "relevant_slugs": ["shayari-dev-dosti", "shayari-urdu-dosti", "shayari-hinglish-sukoon"]
+  },
+  {
+    "id": "hv-5",
+    "stratum": "hinglish_variants",
+    "query": "jindgi dard",
+    "relevant_slugs": ["shayari-hinglish-zindagi-dard", "shayari-dev-tanhai-dard", "shayari-urdu-waqt-zindagi"]
+  },
+  {
+    "id": "hv-6",
+    "stratum": "hinglish_variants",
+    "query": "khwab raat",
+    "relevant_slugs": ["shayari-hinglish-khwaab-raat", "shayari-urdu-waqt-zindagi"]
+  },
+  {
+    "id": "ft-1",
+    "stratum": "fat_finger_typos",
+    "query": "shyaari",
+    "relevant_slugs": ["shayari-dev-intezaar", "shayari-dev-mohabbat", "shayari-urdu-mohabbat-intezaar", "shayari-urdu-mehfil"]
+  },
+  {
+    "id": "ft-2",
+    "stratum": "fat_finger_typos",
+    "query": "intzaar",
+    "relevant_slugs": ["shayari-dev-intezaar", "shayari-urdu-mohabbat-intezaar"]
+  },
+  {
+    "id": "ft-3",
+    "stratum": "fat_finger_typos",
+    "query": "mohabbt",
+    "relevant_slugs": ["shayari-dev-mohabbat", "shayari-urdu-mohabbat-intezaar"]
+  },
+  {
+    "id": "ft-4",
+    "stratum": "fat_finger_typos",
+    "query": "monnday offce",
+    "relevant_slugs": ["meme-monday-k8s-crash"]
+  },
+  {
+    "id": "ft-5",
+    "stratum": "fat_finger_typos",
+    "query": "crickte six",
+    "relevant_slugs": ["video-cricket-last-ball-six", "meme-cricket-last-over"]
+  },
+  {
+    "id": "ft-6",
+    "stratum": "fat_finger_typos",
+    "query": "frineds cancl",
+    "relevant_slugs": ["meme-friend-cancel-plan", "video-comedy-roast-clip"]
+  },
+  {
+    "id": "vs-1",
+    "stratum": "vibe_only_semantic",
+    "query": "something to send when a friend ditches plans last minute",
+    "relevant_slugs": ["meme-friend-cancel-plan", "video-comedy-roast-clip", "voice-sarcastic-laugh"]
+  },
+  {
+    "id": "vs-2",
+    "stratum": "vibe_only_semantic",
+    "query": "late night heartbreak loneliness poetry",
+    "relevant_slugs": ["shayari-dev-tanhai-dard", "shayari-urdu-tanhai", "shayari-hinglish-zindagi-dard"]
+  },
+  {
+    "id": "vs-3",
+    "stratum": "vibe_only_semantic",
+    "query": "exhausted software engineer corporate burnout",
+    "relevant_slugs": ["meme-monday-k8s-crash"]
+  },
+  {
+    "id": "vs-4",
+    "stratum": "vibe_only_semantic",
+    "query": "rainy evening comfort snack mood",
+    "relevant_slugs": ["shayari-dev-barish-chai", "meme-chai-samosa-rain", "video-street-cutting-chai"]
+  },
+  {
+    "id": "vs-5",
+    "stratum": "vibe_only_semantic",
+    "query": "hype victory celebration energy",
+    "relevant_slugs": ["gif-mic-drop-win", "gif-victory-bhangra-dance", "bgm-dhol-hype-drop", "video-cricket-last-ball-six"]
+  },
+  {
+    "id": "vs-6",
+    "stratum": "vibe_only_semantic",
+    "query": "chill midnight instrumental study vibe",
+    "relevant_slugs": ["bgm-midnight-sitar-lofi", "bgm-monsoon-bansuri"]
+  },
+  {
+    "id": "cs-1",
+    "stratum": "cross_script",
+    "query": "इंतज़ार शायरी",
+    "relevant_slugs": ["shayari-dev-intezaar", "shayari-urdu-mohabbat-intezaar"]
+  },
+  {
+    "id": "cs-2",
+    "stratum": "cross_script",
+    "query": "محبت انتظار",
+    "relevant_slugs": ["shayari-urdu-mohabbat-intezaar", "shayari-dev-intezaar", "shayari-dev-mohabbat"]
+  },
+  {
+    "id": "cs-3",
+    "stratum": "cross_script",
+    "query": "شاعري محفل",
+    "relevant_slugs": ["shayari-urdu-mehfil", "shayari-urdu-mohabbat-intezaar", "shayari-dev-dosti"]
+  },
+  {
+    "id": "cs-4",
+    "stratum": "cross_script",
+    "query": "बारिश चाय",
+    "relevant_slugs": ["shayari-dev-barish-chai", "meme-chai-samosa-rain", "video-street-cutting-chai"]
+  },
+  {
+    "id": "cs-5",
+    "stratum": "cross_script",
+    "query": "प्यार मोहब्बत",
+    "relevant_slugs": ["shayari-dev-mohabbat", "shayari-urdu-mohabbat-intezaar"]
+  },
+  {
+    "id": "cs-6",
+    "stratum": "cross_script",
+    "query": "دوستی یار",
+    "relevant_slugs": ["shayari-urdu-dosti", "shayari-dev-dosti", "shayari-hinglish-sukoon"]
+  }
+]

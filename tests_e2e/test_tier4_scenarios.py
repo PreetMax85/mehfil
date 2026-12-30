@@ -293,7 +293,7 @@ def test_scenario_3_backlog_migration_with_live_share_interruption(
     # Advance remaining non-cancelled backlog schedule timestamps to NOW() so worker drains them
     cols = e2e.get_table_columns("ingest_jobs")
     sched_col = next(
-        (c for c in ("next_run_at", "run_at", "scheduled_at", "available_at", "execute_at") if c in cols),
+        (c for c in ("run_after", "next_run_at", "run_at", "scheduled_at", "available_at", "execute_at") if c in cols),
         None,
     )
     if sched_col:

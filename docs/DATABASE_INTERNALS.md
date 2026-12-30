@@ -334,7 +334,49 @@ Notice three key details in the real PG17 plan:
 - `trgm_hits` inlines `normalize_hinglish()`, constant-folds `'shayari'` → `'shairi'`, and performs a `Bitmap Index Scan on idx_items_hinglish_trgm`.
 - All lateral joins for `item_transcripts`, `item_tags`, and `item_media` execute only `loops=24` after `LIMIT`/`OFFSET`.
 
-> **M5 Benchmark Placeholder**: Empirical 24-query 4-stratum precision/recall benchmark tables (Hinglish variants, typos, vibe-only, cross-script) and before/after RRF weight tuning results will be appended here in Milestone M5.
+### Empirical 24-Query 4-Stratum Benchmark & RRF Tuning Results (M5)
+
+Evaluated via [`backend/benchmarks/run_search_benchmark.py`](../backend/benchmarks/run_search_benchmark.py) and [`backend/benchmarks/golden_queries.json`](../backend/benchmarks/golden_queries.json) against real **PostgreSQL 17.12 (`pgvector/pgvector:pg17`)** seeded with all 34 curated multi-script fixtures (`seed-mock`).
+
+#### Overall Before vs After Tuning
+
+| Configuration | `rrf_k` | `w_sem` / `w_fts` / `w_trgm` | `trgm_threshold` | Precision@3 | Recall@5 | MRR@10 | Median SQL | p95 SQL |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Baseline** | `60.0` | `1.0 / 1.0 / 1.0` | `0.30` | `0.8750` | `0.9549` | `0.9583` | `26.21 ms` | `40.51 ms` |
+| **Tuned (Locked Default)** | `40.0` | `1.4 / 1.2 / 1.0` | `0.30` | **`0.8889`** | `0.9549` | **`1.0000`** | **`24.09 ms`** | **`25.64 ms`** |
+
+#### Per-Stratum Breakdown (Tuned Default: `k=40, w=1.4/1.2/1.0, th=0.30`)
+
+| Stratum (6 queries each) | Baseline MRR@10 | Tuned MRR@10 | Tuned Precision@3 | Tuned Recall@5 | Median SQL |
+|---|---:|---:|---:|---:|---:|
+| `hinglish_variants` (`pyar shairi`, `intezar mohabat`, ...) | `0.9167` | **`1.0000`** | `0.8333` | `1.0000` | `24.97 ms` |
+| `fat_finger_typos` (`shyaari`, `intzaar`, `monnday offce`, ...) | `0.9167` | **`1.0000`** | `0.8889` | `0.8750` | `23.86 ms` |
+| `vibe_only_semantic` (*"friend ditches plans last minute"*, ...) | `1.0000` | **`1.0000`** | `1.0000` | `1.0000` | `25.02 ms` |
+| `cross_script` (`इंतज़ार शायरी`, `شاعري محفل`, `دوستی یار`, ...) | `1.0000` | **`1.0000`** | `0.8333` | `0.9444` | `22.83 ms` |
+
+#### Captured PG17 `EXPLAIN (ANALYZE, BUFFERS)` Plan (Tuned Query: `'pyar shairi'`, `enable_seqscan=off`)
+
+```text
+Incremental Sort  (cost=1527.42..2639.37 rows=24 width=611) (actual time=12.611..12.633 rows=24 loops=1)
+  Sort Key: (((COALESCE(('1.4' / ('40' + s.semantic_rank)), 0)
+             + COALESCE(('1.2' / ('40' + f.fts_rank)), 0)
+             + COALESCE(('1'   / ('40' + t.trgm_rank)), 0))) DESC, i.created_at DESC, i.id
+  Buffers: shared hit=1323
+  CTE semantic_hits
+    ->  Index Scan using idx_items_embedding_hnsw on items i_1  (cost=128.25..232.68 rows=34 width=32) (actual time=0.267..0.626 rows=34 loops=1)
+          Order By: (embedding <=> '[...768-dim vector...]'::vector(768))
+          Buffers: shared hit=313
+  CTE fts_hits
+    ->  Bitmap Index Scan on idx_items_search_tsv  (cost=0.00..199.95 rows=1 width=0) (actual time=0.387..0.388 rows=0 loops=1)
+          Buffers: shared hit=47
+  CTE trgm_hits
+    ->  Bitmap Index Scan on idx_items_hinglish_trgm  (cost=0.00..860.34 rows=2 width=0) (actual time=1.331..1.331 rows=141 loops=1)
+          Buffers: shared hit=202
+Planning Time: 5.698 ms
+Execution Time: 13.011 ms
+```
+
+Lowering `rrf_k` from `60` to `40` sharpens the reward curve for rank-#1 hits, while boosting `w_semantic=1.4` and `w_fts=1.2` relative to `w_trgm=1.0` lifted **MRR@10 to `1.0000`** across every stratum without sacrificing Recall@5 or adding any SQL latency. These values are locked in [`backend/mehfil/config.py`](../backend/mehfil/config.py), [`backend/mehfil/db/search.py`](../backend/mehfil/db/search.py), and [`.env.example`](../.env.example).
 
 ---
 

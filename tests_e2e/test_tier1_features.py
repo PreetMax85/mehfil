@@ -920,7 +920,9 @@ def test_text_shayari_ingest(e2e: Any, validators: Any) -> None:
         str(enriched.get(k) or "")
         for k in ("title", "original_script", "romanized_hinglish", "ocr_text", "spoken_transcript", "user_note")
     )
-    assert "इंतज़ार" in combined_text or "intezaar" in combined_text.lower()
+    assert "इंतज़ार" in combined_text, (
+        f"Expected Devanagari 'इंतज़ार' preserved verbatim, got: {combined_text!r}"
+    )
 
 
 # ---------------------------------------------------------------------------

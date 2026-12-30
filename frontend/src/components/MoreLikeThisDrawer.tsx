@@ -170,6 +170,44 @@ export function MoreLikeThisDrawer({
     }
   };
 
+  const handleToggleFavoriteLocal = (target: ItemCard) => {
+    const nextFav = !(target.is_favorite || target.is_pinned_offline);
+    setVaultItems((prev) =>
+      prev.map((entry) =>
+        entry.item.id === target.id
+          ? {
+              ...entry,
+              item: {
+                ...entry.item,
+                is_favorite: nextFav,
+                is_pinned_offline: nextFav,
+              },
+            }
+          : entry
+      )
+    );
+    setDiscoverData((prev) =>
+      prev
+        ? {
+            ...prev,
+            internal_items: prev.internal_items.map((entry) =>
+              entry.item.id === target.id
+                ? {
+                    ...entry,
+                    item: {
+                      ...entry.item,
+                      is_favorite: nextFav,
+                      is_pinned_offline: nextFav,
+                    },
+                  }
+                : entry
+            ),
+          }
+        : prev
+    );
+    onToggleFavorite(target);
+  };
+
   return (
     <dialog
       ref={dialogRef}
@@ -283,7 +321,7 @@ export function MoreLikeThisDrawer({
                           isCachedOffline={cachedItemIds.has(item.id)}
                           isCachingOffline={cachingItemIds.has(item.id)}
                           blobVersion={blobVersion}
-                          onToggleFavorite={onToggleFavorite}
+                          onToggleFavorite={handleToggleFavoriteLocal}
                           onOpenSimilar={onSelectSource}
                         />
                       </div>
@@ -387,7 +425,7 @@ export function MoreLikeThisDrawer({
                                 isCachedOffline={cachedItemIds.has(item.id)}
                                 isCachingOffline={cachingItemIds.has(item.id)}
                                 blobVersion={blobVersion}
-                                onToggleFavorite={onToggleFavorite}
+                                onToggleFavorite={handleToggleFavoriteLocal}
                                 onOpenSimilar={onSelectSource}
                               />
                             </div>

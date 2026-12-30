@@ -80,10 +80,10 @@ class Settings(BaseSettings):
     )
     log_level: str = "INFO"
 
-    # --- Hybrid Search & RRF Tuning Defaults (tunable in M5 benchmark) ---
-    rrf_k: float = Field(default=60.0, gt=0.0)
-    rrf_w_semantic: float = Field(default=1.0, ge=0.0)
-    rrf_w_fts: float = Field(default=1.0, ge=0.0)
+    # --- Hybrid Search & RRF Tuning Defaults (locked from M5 24-query benchmark) ---
+    rrf_k: float = Field(default=40.0, gt=0.0)
+    rrf_w_semantic: float = Field(default=1.4, ge=0.0)
+    rrf_w_fts: float = Field(default=1.2, ge=0.0)
     rrf_w_trgm: float = Field(default=1.0, ge=0.0)
     trgm_word_similarity_threshold: float = Field(default=0.30, ge=0.0, le=1.0)
     hnsw_ef_search: int = Field(default=80, ge=1)

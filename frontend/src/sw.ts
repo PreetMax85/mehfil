@@ -12,15 +12,15 @@ sw.skipWaiting();
 clientsClaim();
 cleanupOutdatedCaches();
 
-// Literal `self.__WB_MANIFEST` required by vite-plugin-pwa injectManifest
-precacheAndRoute(self.__WB_MANIFEST);
-
 // Register Android Web Share Target v2 POST handler BEFORE Workbox routes
 sw.addEventListener('fetch', (event: FetchEvent) => {
   if (isShareTargetPostRequest(event.request)) {
     event.respondWith(handleShareTargetPost(event.request));
   }
 });
+
+// Literal `self.__WB_MANIFEST` required by vite-plugin-pwa injectManifest
+precacheAndRoute(self.__WB_MANIFEST);
 
 // SPA Navigation fallback (enables offline /share-target?status=offline_queued & Pocket Deck)
 try {

@@ -28,9 +28,9 @@ from mehfil.db.repositories import (
 
 
 class RRFConfig(BaseModel):
-    k: float = 60.0
-    w_semantic: float = 1.0
-    w_fts: float = 1.0
+    k: float = 40.0
+    w_semantic: float = 1.4
+    w_fts: float = 1.2
     w_trgm: float = 1.0
 
 
@@ -229,9 +229,9 @@ async def hybrid_search(
     collection_id: UUID | None = None,
     limit: int = 24,
     offset: int = 0,
-    rrf_k: float = 60.0,
-    w_semantic: float = 1.0,
-    w_fts: float = 1.0,
+    rrf_k: float = 40.0,
+    w_semantic: float = 1.4,
+    w_fts: float = 1.2,
     w_trgm: float = 1.0,
     candidate_limit: int = 100,
     word_similarity_threshold: float = 0.30,
@@ -472,9 +472,9 @@ async def explain_hybrid_search(
     collection_id: UUID | None = None,
     limit: int = 24,
     offset: int = 0,
-    rrf_k: float = 60.0,
-    w_semantic: float = 1.0,
-    w_fts: float = 1.0,
+    rrf_k: float = 40.0,
+    w_semantic: float = 1.4,
+    w_fts: float = 1.2,
     w_trgm: float = 1.0,
     candidate_limit: int = 100,
     word_similarity_threshold: float = 0.30,

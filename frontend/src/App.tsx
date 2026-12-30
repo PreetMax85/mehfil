@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bookmark, Flame, Inbox, Loader2 } from 'lucide-react';
 import type { FilterChipKey, ItemCard, SearchResponse, SearchResultRow } from './types/api';
-import { NetworkOfflineError, searchVault, toggleFavorite } from './lib/api';
+import { NetworkOfflineError, searchVault, toggleFavorite, togglePinOffline } from './lib/api';
 import { searchPocketDeckOffline } from './lib/pocketDeckDb';
 import { MediaPlaybackProvider } from './context/MediaPlaybackContext';
 import { OfflineProvider, useOffline } from './context/OfflineContext';
@@ -81,25 +81,36 @@ function MehfilShell() {
     let cancelled = false;
 
     const runOfflineSearch = async () => {
-      const localResults = await searchPocketDeckOffline(debouncedQuery, activeChip);
-      if (cancelled) return;
-      setUsingOfflineFallback(true);
-      setSearchResponse(null);
-      setRows(
-        localResults.map((entry) => ({
-          item: entry.item,
-          xray: {
-            rrf_score: entry.score,
-            semantic_rank: null,
-            semantic_score: null,
-            fts_rank: null,
-            fts_score: null,
-            trgm_rank: 1,
-            trgm_score: entry.score,
-          },
-        }))
-      );
-      setIsSearching(false);
+      try {
+        const localResults = await searchPocketDeckOffline(debouncedQuery, activeChip);
+        if (cancelled) return;
+        setUsingOfflineFallback(true);
+        setSearchResponse(null);
+        setRows(
+          localResults.map((entry) => ({
+            item: entry.item,
+            xray: {
+              rrf_score: entry.score,
+              semantic_rank: null,
+              semantic_score: null,
+              fts_rank: null,
+              fts_score: null,
+              trgm_rank: 1,
+              trgm_score: entry.score,
+            },
+          }))
+        );
+      } catch {
+        if (!cancelled) {
+          setUsingOfflineFallback(true);
+          setSearchResponse(null);
+          setRows([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsSearching(false);
+        }
+      }
     };
 
     setIsSearching(true);
@@ -174,9 +185,24 @@ function MehfilShell() {
         )
       );
 
+      setSimilarSource((prev) =>
+        prev && prev.id === item.id
+          ? { ...prev, is_favorite: nextFav, is_pinned_offline: nextFav }
+          : prev
+      );
+
       if (isOnline) {
         try {
-          await toggleFavorite(item.id, nextFav);
+          if (nextFav) {
+            await toggleFavorite(item.id, true);
+          } else {
+            if (item.is_favorite) {
+              await toggleFavorite(item.id, false);
+            }
+            if (item.is_pinned_offline) {
+              await togglePinOffline(item.id, false);
+            }
+          }
         } catch {
           showToast('Saved locally — backend sync pending', 'info');
         }

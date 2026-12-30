@@ -30,9 +30,10 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import parse_qs, urlparse, urlunparse
 import wave
 import zipfile
 import zlib
@@ -598,7 +599,38 @@ class ContractValidators:
     """Reusable opaque-box response contract assertions matching PROJECT.md."""
 
     @staticmethod
-    def assert_item_card(card: dict[str, Any]) -> None:
+    def _is_int(value: Any) -> bool:
+        return isinstance(value, int) and not isinstance(value, bool)
+
+    @staticmethod
+    def _is_num(value: Any) -> bool:
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+    @classmethod
+    def assert_health_response(cls, payload: dict[str, Any]) -> None:
+        for key in (
+            "status",
+            "db_ok",
+            "pgvector_version",
+            "pg_trgm_ok",
+            "ai_provider",
+            "downloader_mode",
+            "storage_backend",
+            "giphy_enabled",
+            "telegram_enabled",
+        ):
+            assert key in payload, f"HealthResponse missing key: {key!r}"
+        assert payload["status"] in ("ok", "healthy")
+        assert isinstance(payload["db_ok"], bool) and payload["db_ok"] is True
+        assert isinstance(payload["pg_trgm_ok"], bool) and payload["pg_trgm_ok"] is True
+        assert isinstance(payload["giphy_enabled"], bool)
+        assert isinstance(payload["telegram_enabled"], bool)
+        assert isinstance(payload["ai_provider"], str) and payload["ai_provider"]
+        assert isinstance(payload["downloader_mode"], str) and payload["downloader_mode"]
+        assert isinstance(payload["storage_backend"], str) and payload["storage_backend"]
+
+    @classmethod
+    def assert_item_card(cls, card: dict[str, Any]) -> None:
         assert isinstance(card, dict), f"ItemCard must be dict, got {type(card)}"
         missing = ITEM_CARD_REQUIRED_KEYS - set(card.keys())
         assert not missing, f"ItemCard missing contracted keys: {sorted(missing)}"
@@ -615,11 +647,15 @@ class ContractValidators:
         )
         assert isinstance(card["is_favorite"], bool)
         assert isinstance(card["is_pinned_offline"], bool)
-        assert isinstance(card["share_count"], int) and card["share_count"] >= 0
-        assert isinstance(card["mood_tags"], list)
-        assert isinstance(card["situation_triggers"], list)
+        assert cls._is_int(card["share_count"]) and card["share_count"] >= 0
+        assert isinstance(card["mood_tags"], list) and all(
+            isinstance(t, str) for t in card["mood_tags"]
+        )
+        assert isinstance(card["situation_triggers"], list) and all(
+            isinstance(t, str) for t in card["situation_triggers"]
+        )
         assert isinstance(card["platform_metadata"], dict)
-        assert isinstance(card["file_size_bytes"], int) and card["file_size_bytes"] >= 0
+        assert cls._is_int(card["file_size_bytes"]) and card["file_size_bytes"] >= 0
 
     @classmethod
     def assert_item_detail(cls, detail: dict[str, Any]) -> None:
@@ -647,14 +683,17 @@ class ContractValidators:
         assert payload["mode"] in ("hybrid_rrf", "browse")
         if expected_mode is not None:
             assert payload["mode"] == expected_mode
-        assert isinstance(payload["sql_latency_ms"], (int, float))
+        assert cls._is_num(payload["sql_latency_ms"])
         assert payload["sql_latency_ms"] >= 0.0
         rrf_cfg = payload["rrf_config"]
         for k in ("k", "w_semantic", "w_fts", "w_trgm"):
             assert k in rrf_cfg, f"rrf_config missing key: {k!r}"
-            assert isinstance(rrf_cfg[k], (int, float))
-        assert isinstance(payload["total"], int) and payload["total"] >= 0
+            assert cls._is_num(rrf_cfg[k])
+        assert cls._is_int(payload["total"]) and payload["total"] >= 0
         assert isinstance(payload["results"], list)
+        assert payload["total"] >= len(payload["results"]), (
+            f"total ({payload['total']}) must be >= len(results) ({len(payload['results'])})"
+        )
 
         for row in payload["results"]:
             assert "item" in row and "xray" in row
@@ -671,7 +710,7 @@ class ContractValidators:
             ):
                 assert xk in xray, f"xray missing key: {xk!r}"
             if payload["mode"] == "hybrid_rrf":
-                assert isinstance(xray["rrf_score"], (int, float))
+                assert cls._is_num(xray["rrf_score"])
                 assert xray["rrf_score"] > 0.0
                 ranks = [
                     r
@@ -682,7 +721,7 @@ class ContractValidators:
                     )
                     if r is not None
                 ]
-                assert any(isinstance(r, int) and r >= 1 for r in ranks), (
+                assert any(cls._is_int(r) and r >= 1 for r in ranks), (
                     f"hybrid_rrf row must have >=1 positive signal rank: {xray}"
                 )
 
@@ -753,24 +792,49 @@ def _get_test_database_url() -> str:
 
 def _parse_db_name(db_url: str) -> str:
     parsed = urlparse(db_url)
+    qs = parse_qs(parsed.query)
+    if "dbname" in qs and qs["dbname"]:
+        return qs["dbname"][-1].strip()
+    try:
+        import psycopg.conninfo
+
+        info = psycopg.conninfo.conninfo_to_dict(db_url)
+        if info.get("dbname"):
+            return str(info["dbname"]).strip()
+    except Exception:
+        pass
     return parsed.path.lstrip("/")
 
 
-def _assert_safe_test_db(db_url: str) -> None:
-    db_name = _parse_db_name(db_url)
+def _assert_safe_test_db_name(db_name: str, context: str = "") -> None:
     allow_non_test = os.environ.get("E2E_ALLOW_NON_TEST_DB", "").strip() == "1"
     if allow_non_test:
         return
-    if not (db_name == "mehfil_test" or db_name.endswith("_test")):
+    if (
+        not re.fullmatch(r"[A-Za-z0-9_]+", db_name)
+        or len(db_name) <= len("_test")
+        or not db_name.endswith("_test")
+    ):
         pytest.fail(
             f"Refusing destructive E2E DB operation against non-test database "
-            f"{db_name!r} (TEST_DATABASE_URL={db_url!r}). Use a *_test database "
+            f"{db_name!r}{f' ({context})' if context else ''}. Use a <prefix>_test database "
             f"or set E2E_ALLOW_NON_TEST_DB=1 explicitly."
         )
 
 
+def _assert_safe_test_db(db_url: str) -> None:
+    db_name = _parse_db_name(db_url)
+    _assert_safe_test_db_name(db_name, context=f"TEST_DATABASE_URL={db_url!r}")
+
+
 def _replace_url_db(db_url: str, new_db: str) -> str:
     parsed = urlparse(db_url)
+    if "dbname=" in parsed.query:
+        from urllib.parse import urlencode
+
+        qs = parse_qs(parsed.query, keep_blank_values=True)
+        qs["dbname"] = [new_db]
+        return urlunparse(parsed._replace(query=urlencode(qs, doseq=True)))
     return urlunparse(parsed._replace(path=f"/{new_db}"))
 
 
@@ -904,6 +968,10 @@ def _truncate_user_tables(db_url: str) -> None:
     psycopg = _import_psycopg()
     with psycopg.connect(db_url, autocommit=True) as conn:
         with conn.cursor() as cur:
+            cur.execute("SELECT current_database()")
+            row = cur.fetchone()
+            actual_db = str(row[0]) if row else ""
+            _assert_safe_test_db_name(actual_db, context="SELECT current_database()")
             cur.execute(
                 """
                 SELECT tablename
@@ -951,8 +1019,15 @@ class MehfilE2EHarness:
     def start(self) -> None:
         if self._started:
             return
-        self._runner.run(self._async_start())
-        self._started = True
+        try:
+            self._runner.run(self._async_start())
+            self._started = True
+        except BaseException:
+            try:
+                self._runner.close()
+            except Exception:
+                pass
+            raise
 
     def close(self) -> None:
         if not self._started:
@@ -967,56 +1042,61 @@ class MehfilE2EHarness:
         httpx = _import_httpx()
         stack = contextlib.AsyncExitStack()
         self._stack = stack
+        try:
+            if self.is_live_server:
+                self._client = await stack.enter_async_context(
+                    httpx.AsyncClient(
+                        base_url=self.base_url,
+                        timeout=30.0,
+                        follow_redirects=False,
+                    )
+                )
+                return
 
-        if self.is_live_server:
+            # In-process ASGI mode against real FastAPI app & real PG17 pool
+            backend_str = str(BACKEND_DIR)
+            if backend_str not in sys.path:
+                sys.path.insert(0, backend_str)
+
+            for key, value in self.env_overrides.items():
+                os.environ[key] = value
+
+            try:
+                import importlib
+
+                app_mod = importlib.import_module("mehfil.api.app")
+            except Exception as exc:
+                pytest.fail(
+                    f"Failed to import documented FastAPI entrypoint `mehfil.api.app`: {exc}"
+                )
+
+            create_app = getattr(app_mod, "create_app", None)
+            app = create_app() if callable(create_app) else getattr(app_mod, "app", None)
+            if app is None:
+                pytest.fail("`mehfil.api.app` exposes neither `create_app()` nor `app`.")
+
+            # Enter FastAPI lifespan cleanly (prefer asgi_lifespan if installed)
+            try:
+                from asgi_lifespan import LifespanManager
+
+                await stack.enter_async_context(LifespanManager(app, startup_timeout=30.0))
+            except ImportError:
+                await stack.enter_async_context(app.router.lifespan_context(app))
+
+            transport = httpx.ASGITransport(app=app)
             self._client = await stack.enter_async_context(
                 httpx.AsyncClient(
-                    base_url=self.base_url,
+                    transport=transport,
+                    base_url="http://testserver",
                     timeout=30.0,
                     follow_redirects=False,
                 )
             )
-            return
-
-        # In-process ASGI mode against real FastAPI app & real PG17 pool
-        backend_str = str(BACKEND_DIR)
-        if backend_str not in sys.path:
-            sys.path.insert(0, backend_str)
-
-        for key, value in self.env_overrides.items():
-            os.environ[key] = value
-
-        try:
-            import importlib
-
-            app_mod = importlib.import_module("mehfil.api.app")
-        except Exception as exc:
-            pytest.fail(
-                f"Failed to import documented FastAPI entrypoint `mehfil.api.app`: {exc}"
-            )
-
-        create_app = getattr(app_mod, "create_app", None)
-        app = create_app() if callable(create_app) else getattr(app_mod, "app", None)
-        if app is None:
-            pytest.fail("`mehfil.api.app` exposes neither `create_app()` nor `app`.")
-
-        # Enter FastAPI lifespan cleanly (prefer asgi_lifespan if installed)
-        try:
-            from asgi_lifespan import LifespanManager
-
-            await stack.enter_async_context(LifespanManager(app, startup_timeout=30.0))
-        except ImportError:
-            await stack.enter_async_context(app.router.lifespan_context(app))
-
-        transport = httpx.ASGITransport(app=app)
-        self._client = await stack.enter_async_context(
-            httpx.AsyncClient(
-                transport=transport,
-                base_url="http://testserver",
-                timeout=30.0,
-                follow_redirects=False,
-            )
-        )
+        except BaseException:
+            self._stack = None
+            self._client = None
+            await stack.aclose()
+            raise
 
     async def _async_close(self) -> None:
         if self._stack is not None:
@@ -1155,24 +1235,11 @@ class MehfilE2EHarness:
     ) -> list[tuple[str, str]]:
         """Query remaining active jobs (respecting future scheduled jobs if ``only_due``)."""
         cols = self.get_table_columns("ingest_jobs")
-        if job_ids is not None:
-            if not job_ids:
-                return []
-            rows = self.db_fetchall(
-                """
-                SELECT id::text, status::text
-                FROM ingest_jobs
-                WHERE id::text = ANY(%s)
-                  AND status::text IN ('queued', 'running')
-                """,
-                (list(job_ids),),
-            )
-            return [(r[0], r[1]) for r in rows]
-
         schedule_col = next(
             (
                 c
                 for c in (
+                    "run_after",
                     "next_run_at",
                     "run_at",
                     "scheduled_at",
@@ -1184,24 +1251,45 @@ class MehfilE2EHarness:
             ),
             None,
         )
+
+        due_clause = ""
         if only_due and schedule_col is not None:
+            due_clause = (
+                f' AND (status::text = \'running\' OR "{schedule_col}" IS NULL '
+                f'OR "{schedule_col}" <= NOW())'
+            )
+
+        if job_ids is not None:
+            if not job_ids:
+                return []
             rows = self.db_fetchall(
                 f"""
                 SELECT id::text, status::text
                 FROM ingest_jobs
-                WHERE status::text IN ('queued', 'running')
-                  AND ("{schedule_col}" IS NULL OR "{schedule_col}" <= NOW() + INTERVAL '2 seconds')
-                """
+                WHERE id::text = ANY(%s)
+                  AND status::text IN ('queued', 'running'){due_clause}
+                """,
+                (list(job_ids),),
             )
-        else:
-            rows = self.db_fetchall(
-                """
-                SELECT id::text, status::text
-                FROM ingest_jobs
-                WHERE status::text IN ('queued', 'running')
-                """
-            )
+            return [(r[0], r[1]) for r in rows]
+
+        rows = self.db_fetchall(
+            f"""
+            SELECT id::text, status::text
+            FROM ingest_jobs
+            WHERE status::text IN ('queued', 'running'){due_clause}
+            """
+        )
         return [(r[0], r[1]) for r in rows]
+
+    @staticmethod
+    def _read_temp_log(fh: Any) -> str:
+        try:
+            fh.flush()
+            fh.seek(0)
+            return str(fh.read())
+        except Exception as exc:
+            return f"<failed to read temp log: {exc}>"
 
     def drain_worker(
         self,
@@ -1221,30 +1309,37 @@ class MehfilE2EHarness:
             resp = self.get("/api/v1/jobs", params={"limit": 200})
             return resp.json().get("jobs", []) if resp.status_code == 200 else []
 
-        procs: list[subprocess.Popen[str]] = []
-        if not self.is_live_server:
-            cmd = [sys.executable, "-m", "mehfil.cli", "run-worker"]
-            env = self._subprocess_env()
-            for _ in range(max(1, num_workers)):
-                procs.append(
-                    subprocess.Popen(
-                        cmd,
-                        cwd=str(REPO_ROOT),
-                        env=env,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.PIPE,
-                        text=True,
-                    )
-                )
-
+        procs: list[tuple[subprocess.Popen[str], Any, Any]] = []
         deadline = time.monotonic() + timeout
         try:
+            if not self.is_live_server:
+                cmd = [sys.executable, "-m", "mehfil.cli", "run-worker"]
+                env = self._subprocess_env()
+                for _ in range(max(1, num_workers)):
+                    out_fh = tempfile.TemporaryFile(mode="w+")
+                    err_fh = tempfile.TemporaryFile(mode="w+")
+                    try:
+                        proc = subprocess.Popen(
+                            cmd,
+                            cwd=str(REPO_ROOT),
+                            env=env,
+                            stdout=out_fh,
+                            stderr=err_fh,
+                            text=True,
+                        )
+                    except BaseException:
+                        out_fh.close()
+                        err_fh.close()
+                        raise
+                    procs.append((proc, out_fh, err_fh))
+
             while time.monotonic() < deadline:
                 # Fail fast if any worker subprocess crashed non-zero
-                for idx, proc in enumerate(procs):
+                for idx, (proc, out_fh, err_fh) in enumerate(procs):
                     rc = proc.poll()
                     if rc is not None and rc != 0:
-                        out, err = proc.communicate(timeout=2)
+                        out = self._read_temp_log(out_fh)
+                        err = self._read_temp_log(err_fh)
                         pytest.fail(
                             f"Worker subprocess #{idx} exited prematurely with rc={rc}.\n"
                             f"STDOUT:\n{out}\nSTDERR:\n{err}"
@@ -1258,27 +1353,42 @@ class MehfilE2EHarness:
                     )
                     return resp.json().get("jobs", [])
 
+                if procs and all(p.poll() is not None for p, _, _ in procs):
+                    diag_parts = [f"Still pending jobs: {pending!r}"]
+                    for idx, (proc, out_fh, err_fh) in enumerate(procs):
+                        diag_parts.append(
+                            f"Worker #{idx} rc={proc.returncode}\n"
+                            f"STDOUT:\n{self._read_temp_log(out_fh)}\n"
+                            f"STDERR:\n{self._read_temp_log(err_fh)}"
+                        )
+                    pytest.fail(
+                        "All worker subprocesses exited while jobs remained pending.\n"
+                        + "\n---\n".join(diag_parts)
+                    )
+
                 time.sleep(0.15)
 
             # Timed out — collect worker diagnostics for clear failure message
-            diag_parts: list[str] = [f"Still pending jobs: {pending!r}"]
-            for idx, proc in enumerate(procs):
-                proc.terminate()
-                try:
-                    out, err = proc.communicate(timeout=3)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    out, err = proc.communicate(timeout=2)
+            diag_parts = [f"Still pending jobs: {pending!r}"]
+            for idx, (proc, out_fh, err_fh) in enumerate(procs):
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=2)
                 diag_parts.append(
-                    f"Worker #{idx} rc={proc.returncode}\nSTDOUT:\n{out}\nSTDERR:\n{err}"
+                    f"Worker #{idx} rc={proc.returncode}\n"
+                    f"STDOUT:\n{self._read_temp_log(out_fh)}\n"
+                    f"STDERR:\n{self._read_temp_log(err_fh)}"
                 )
-            procs.clear()
             pytest.fail(
                 f"Timed out after {timeout:.1f}s draining worker jobs.\n"
                 + "\n---\n".join(diag_parts)
             )
         finally:
-            for proc in procs:
+            for proc, out_fh, err_fh in procs:
                 if proc.poll() is None:
                     proc.terminate()
                     try:
@@ -1286,10 +1396,8 @@ class MehfilE2EHarness:
                     except subprocess.TimeoutExpired:
                         proc.kill()
                         proc.wait(timeout=2)
-                if proc.stdout is not None:
-                    proc.stdout.close()
-                if proc.stderr is not None:
-                    proc.stderr.close()
+                out_fh.close()
+                err_fh.close()
 
     def wait_for_jobs(
         self,
